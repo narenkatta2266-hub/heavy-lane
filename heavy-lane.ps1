@@ -66,7 +66,8 @@ $script:RatchetFactor = 1.25      # each memory crash raises the requirement by 
 $script:HeapStartMB = 2048        # default Node.js heap cap
 $script:HeapStepMB = 1024         # raise the cap by this much after a heap crash
 $script:HeapMaxMB = 8192
-$script:ExitWaitTimeout = 75      # exit code when the lane wait times out
+$script:StuckMinutes = 5          # an outside heavy job with no CPU use this long is not waited for
+$script:ExitWaitTimeout = 75     # exit code when the lane wait times out
 $script:ExitUsage = 64            # exit code for a usage mistake
 
 # Output that means "this died from lack of memory", not "this has a real bug".
@@ -126,7 +127,7 @@ function Get-Commit {
 }
 
 function Get-ProcTable {
-    Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, PrivatePageCount
+    Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine, PrivatePageCount, KernelModeTime, UserModeTime
 }
 
 # All processes started (directly or indirectly) by the given roots, roots included.
@@ -251,10 +252,33 @@ function Get-ForeignHeavy($Table, [int[]]$ExcludeRoots) {
             elseif ($cl -match '(?i)(typescript[\\/]bin[\\/]tsc|[\\/]tsc(\.js)?["'']?)(\s|$)') { $label = 'tsc' }
         }
         if ($label) {
-            $found += [pscustomobject]@{ Pid = [int]$p.ProcessId; Label = $label; Bytes = [double]$p.PrivatePageCount }
+            # CPU time of the job and all its workers, to tell a busy job from a stuck one.
+            $tree = Get-Descendants $Table @([int]$p.ProcessId)
+            $cpu = [double]0
+            foreach ($q in $Table) { if ($tree.Contains([int]$q.ProcessId)) { $cpu += [double]$q.KernelModeTime + [double]$q.UserModeTime } }
+            $found += [pscustomobject]@{ Pid = [int]$p.ProcessId; Label = $label; Bytes = [double]$p.PrivatePageCount; CpuSeconds = $cpu / 1e7 }
         }
     }
     return , $found
+}
+
+# Keep only outside jobs that are still doing something. One whose CPU time has
+# not moved for StuckMinutes is treated as stuck: the lane stops waiting for it
+# (its memory still counts at the gate, and it is never closed).
+function Select-ActiveForeign($Foreign, [hashtable]$Tracker, [datetime]$Now) {
+    $active = @()
+    foreach ($f in $Foreign) {
+        $key = [string]$f.Pid
+        if (-not $Tracker.ContainsKey($key) -or [math]::Abs([double]$Tracker[$key].Cpu - $f.CpuSeconds) -gt 0.5) {
+            $Tracker[$key] = @{ Cpu = $f.CpuSeconds; Since = $Now; Told = $false }
+        }
+        if (($Now - $Tracker[$key].Since).TotalMinutes -lt $script:StuckMinutes) { $active += $f }
+        elseif (-not $Tracker[$key].Told) {
+            $Tracker[$key].Told = $true
+            Write-Lane ("{0} (pid {1}) has used no CPU for {2} minutes, so it looks stuck. Not waiting for it any more (it is left running)." -f $f.Label, $f.Pid, $script:StuckMinutes) 'Yellow'
+        }
+    }
+    return , $active
 }
 
 function Get-LaneRoots($Queue) {
@@ -394,8 +418,8 @@ function Invoke-Status {
         foreach ($t in $queue) {
             $age = Format-Age ((Get-Date) - [DateTime]::Parse([string]$t.Created))
             if ($i -eq 0) {
-                $state = if ([int]$t.JobPid -gt 0) { 'running' } else { 'about to start' }
-                Write-Host ("Lane: busy. '{0}' is {1} (for {2})." -f $t.Name, $state, $age) -ForegroundColor Yellow
+                if ([int]$t.JobPid -gt 0) { Write-Host ("Lane: busy. '{0}' is running (for {1})." -f $t.Name, $age) -ForegroundColor Yellow }
+                else { Write-Host ("Lane: '{0}' is first in line, waiting for room (for {1})." -f $t.Name, $age) -ForegroundColor Yellow }
             } else {
                 Write-Host ("  waiting #{0}: '{1}' (waiting {2}, needs {3} GB)" -f $i, $t.Name, $age, $t.NeedGB)
             }
@@ -405,7 +429,7 @@ function Invoke-Status {
     $foreign = Get-ForeignHeavy $table (Get-LaneRoots $queue)
     if ($foreign.Count -gt 0) {
         Write-Host 'Heavy jobs running outside the lane (the lane waits for these):' -ForegroundColor Yellow
-        foreach ($f in $foreign) { Write-Host ("  {0}  pid {1}  {2}" -f $f.Label, $f.Pid, (Format-GB $f.Bytes)) }
+        foreach ($f in $foreign) { Write-Host ("  {0}  pid {1}  {2}, CPU used so far {3:N0} s" -f $f.Label, $f.Pid, (Format-GB $f.Bytes), $f.CpuSeconds) }
     }
     Write-Host ''
 
@@ -470,6 +494,7 @@ function Join-CommandLine([string[]]$Parts) {
 # the lane, and Windows has enough commit headroom. Returns $true when clear.
 function Wait-Turn($Ticket, [double]$Need, [datetime]$Deadline) {
     $lastReason = ''
+    $stuck = @{}
     $memSince = $null
     $hinted = $false
     while ($true) {
@@ -483,7 +508,7 @@ function Wait-Turn($Ticket, [double]$Need, [datetime]$Deadline) {
         $table = $null
         if (-not $reason -and -not $IgnoreOthers) {
             $table = @(Get-ProcTable)
-            $foreign = Get-ForeignHeavy $table (Get-LaneRoots $queue)
+            $foreign = Select-ActiveForeign (Get-ForeignHeavy $table (Get-LaneRoots $queue)) $stuck (Get-Date)
             if ($foreign.Count -gt 0) {
                 $reason = "Waiting for a heavy job started outside the lane to finish: {0} (pid {1})." -f $foreign[0].Label, $foreign[0].Pid
             }
@@ -760,6 +785,16 @@ function Invoke-Selftest {
         $q = Get-Queue
         & $check 'keeps a live ticket and queues in order' ($q.Count -eq 1 -and $q[0].Name -eq 'holder')
         Remove-Item -LiteralPath $live.File -Force
+
+        # 7. An outside job that stops using CPU stops blocking the lane; a busy one keeps blocking.
+        $tracker = @{}
+        $t0 = Get-Date
+        $busy = [pscustomobject]@{ Pid = 101; Label = 'next build'; Bytes = 1GB; CpuSeconds = 10 }
+        $idle = [pscustomobject]@{ Pid = 202; Label = 'tsc'; Bytes = 1GB; CpuSeconds = 50 }
+        $a1 = Select-ActiveForeign @($busy, $idle) $tracker $t0
+        $busy.CpuSeconds = 40
+        $a2 = Select-ActiveForeign @($busy, $idle) $tracker $t0.AddMinutes($script:StuckMinutes + 1)
+        & $check 'stops waiting for an outside job that looks stuck' ($a1.Count -eq 2 -and $a2.Count -eq 1 -and $a2[0].Pid -eq 101)
 
         $common = '-IgnoreOthers -NeedGB 0.01 -RetryDelaySeconds 0'
 

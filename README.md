@@ -57,7 +57,7 @@ Heavy Lane watches commit headroom (the promise Windows can still make), not fre
    `%LOCALAPPDATA%\heavy-lane\queue`). The oldest ticket goes first. If a job's
    window was closed or it crashed, its ticket is cleared automatically. It also
    notices heavy jobs that were started *without* the lane (`next build`,
-   `vitest run`, `tsc`, `ffmpeg`) and waits for them too.
+   `vitest run`, `tsc`, `ffmpeg`) and waits for them too, unless one has used no CPU for 5 minutes (then it looks stuck, and the lane stops waiting for it).
 2. **Gate on commit headroom.** A job starts only when Windows can still promise
    what the job needs plus 0.5 GB to spare.
 3. **Ledger.** While a job runs, Heavy Lane measures the memory of the job *and
@@ -87,7 +87,7 @@ Heavy Lane watches commit headroom (the promise Windows can still make), not fre
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\heavy-lane\heavy-lane.ps1 selftest
    ```
-   You should see `All 15 checks passed`.
+   You should see `All 16 checks passed`.
 
 `-ExecutionPolicy Bypass` only applies to that one command; it does not change
 your PC's settings. You can also use `heavy-lane.cmd`, which does the same thing
