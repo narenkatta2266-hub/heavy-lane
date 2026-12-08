@@ -621,8 +621,8 @@ function Invoke-Run {
     # it already holds the lane, so run straight away instead of waiting for itself.
     if ($env:HEAVY_LANE_JOB) {
         Write-Lane ("Already inside the lane (job '{0}'), running '{1}' directly." -f $env:HEAVY_LANE_JOB, $jobName) 'DarkGray'
-        & $env:ComSpec /d /s /c ('"' + $commandLine + '"')
-        return $LASTEXITCODE
+        & $env:ComSpec /d /s /c ('"' + $commandLine + '"') | Out-Host
+        return [int]$LASTEXITCODE
     }
 
     Initialize-State
@@ -640,14 +640,19 @@ function Invoke-Run {
     $known = if ($NeedGB -gt 0) { 'set by -NeedGB' } elseif ($ledger.ContainsKey($jobName)) { 'learned from earlier runs' } else { 'first run, so assumed' }
     Write-Lane ("Job '{0}': needs about {1:N1} GB ({2})." -f $jobName, $need, $known)
     $ticket = New-Ticket $jobName $commandLine $need
-    $deadline = (Get-Date).AddMinutes($MaxWaitMinutes)
     $started = Get-Date
     $attempt = 0
     $bestPeak = [double]0
+    $lastExit = 0
     try {
         while ($true) {
             $attempt++
+            $deadline = (Get-Date).AddMinutes($MaxWaitMinutes)
             if (-not (Wait-Turn $ticket $need $deadline)) {
+                if ($attempt -gt 1) {
+                    Write-Lane ("The job ran out of memory, and after waiting {0} minutes there was still not enough room to retry. Run 'heavy-lane status' to see what to close, then try again." -f $MaxWaitMinutes) 'Red'
+                    return $lastExit
+                }
                 Write-Lane ("Gave up after waiting {0} minutes. Nothing was run. Run 'heavy-lane status' to see what is using memory, or try again with -MaxWaitMinutes." -f $MaxWaitMinutes) 'Red'
                 return $script:ExitWaitTimeout
             }
@@ -661,6 +666,7 @@ function Invoke-Run {
             Write-Lane ("Lane is yours. Starting try {0} of {1} at below-normal priority{2}: {3}" -f $attempt, ($MaxRetries + 1), $capText, $commandLine) 'Green'
             $r = Invoke-Job $commandLine $log $nodeOptions $ticket
             if ($r.PeakBytes -gt $bestPeak) { $bestPeak = $r.PeakBytes }
+            $lastExit = $r.ExitCode
             $seconds = ((Get-Date) - $started).TotalSeconds
             if ($r.ExitCode -eq 0) {
                 Update-Ledger $jobName $r.PeakBytes 'ok' $attempt $seconds $(if ($nodeOptions) { $heapMB } else { 0 })
@@ -849,10 +855,10 @@ function Invoke-Selftest {
 
         # 14. A lane run inside a laned job does not wait for itself.
         $o = Join-Path $tmp 'nested.txt'
-        $inner = 'powershell -NoProfile -ExecutionPolicy Bypass -File \"' + $self + '\" run -Name selftest-inner -NeedGB 0.01 -Cmd \"echo inner-ran\"'
+        $inner = 'powershell -NoProfile -ExecutionPolicy Bypass -File \"' + $self + '\" run -Name selftest-inner -NeedGB 0.01 -Cmd \"set /a 1234+4321 & exit /b 3\"'
         $p = & $lane ("run -Name selftest-outer $common -MaxWaitMinutes 1 -Cmd ""$inner""") $o
         $out = & $readOut $o
-        & $check 'a lane run inside a laned job runs straight away' ($p.ExitCode -eq 0 -and $out -match 'inner-ran') ("exit $($p.ExitCode)")
+        & $check 'a lane run inside a laned job runs straight away' ($p.ExitCode -eq 3 -and $out -match '5555') ("exit $($p.ExitCode)")
 
         # 15. The queue is empty afterwards.
         & $check 'leaves no tickets behind' ((Get-Queue).Count -eq 0)
