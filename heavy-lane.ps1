@@ -539,6 +539,7 @@ function Invoke-Job([string]$CommandLine, [string]$LogFile, [string]$NodeOptions
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = (Get-Location).ProviderPath
     if ($null -ne $NodeOptions) { $psi.EnvironmentVariables['NODE_OPTIONS'] = $NodeOptions }
+    $psi.EnvironmentVariables['HEAVY_LANE_JOB'] = $Ticket.Name   # lets a nested "heavy-lane run" pass straight through
 
     $p = [System.Diagnostics.Process]::Start($psi)
     $null = $p.Handle   # keep the handle so the exit code stays readable
@@ -590,6 +591,14 @@ function Invoke-Run {
         $jobName = ($words -join ' ')
     }
     $jobName = ($jobName -replace '[^\w\.\- ]', '_').Trim()
+
+    # Already inside a laned job (a build script that calls the lane again):
+    # it already holds the lane, so run straight away instead of waiting for itself.
+    if ($env:HEAVY_LANE_JOB) {
+        Write-Lane ("Already inside the lane (job '{0}'), running '{1}' directly." -f $env:HEAVY_LANE_JOB, $jobName) 'DarkGray'
+        & $env:ComSpec /d /s /c ('"' + $commandLine + '"')
+        return $LASTEXITCODE
+    }
 
     Initialize-State
     $ledger = Get-Ledger
@@ -803,7 +812,14 @@ function Invoke-Selftest {
         $out = & $readOut $o
         & $check 'gives up waiting with exit code 75 and runs nothing' ($p.ExitCode -eq 75 -and $out -notmatch 'should-not-run' ) ("exit $($p.ExitCode)")
 
-        # 14. The queue is empty afterwards.
+        # 14. A lane run inside a laned job does not wait for itself.
+        $o = Join-Path $tmp 'nested.txt'
+        $inner = 'powershell -NoProfile -ExecutionPolicy Bypass -File \"' + $self + '\" run -Name selftest-inner -NeedGB 0.01 -Cmd \"echo inner-ran\"'
+        $p = & $lane ("run -Name selftest-outer $common -MaxWaitMinutes 1 -Cmd ""$inner""") $o
+        $out = & $readOut $o
+        & $check 'a lane run inside a laned job runs straight away' ($p.ExitCode -eq 0 -and $out -match 'inner-ran') ("exit $($p.ExitCode)")
+
+        # 15. The queue is empty afterwards.
         & $check 'leaves no tickets behind' ((Get-Queue).Count -eq 0)
     } finally {
         $script:StateDir = $state0
