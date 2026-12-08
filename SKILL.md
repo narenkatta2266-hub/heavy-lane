@@ -88,7 +88,8 @@ directly as you would have without the lane, and mention it to the user.
    the lane (`next build`, `vitest run`, `tsc`, `ffmpeg`), found by command line.
 2. **Gate.** The job starts only when commit headroom is at least what it needs plus 0.5 GB.
 3. **Ledger.** While the job runs, the private memory of its whole process tree is
-   measured every 2 seconds. Next time it asks for that peak plus 20%. Unknown jobs
+   measured every second. For the first runs it asks for up to double that peak (at
+   least 1.5 GB); after 3 good runs, the peak plus 20%. Unknown jobs
    are assumed to need 3 GB.
 4. **Ratchet retries.** If the job dies of memory (it looks for "subprocess crashed",
    "failed to receive message", "heap out of memory", "ENOMEM" and similar), it waits

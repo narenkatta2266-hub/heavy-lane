@@ -51,16 +51,21 @@ while ($i -lt $argv.Count) {
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-$script:Version = '0.1.0'
+$script:Version = '0.1.1'
 $script:Credit = 'Heavy Lane method, designed by Claude (Opus 5.5) for Naren, 8 Dec 2026.'
 
 # ---------------------------------------------------------------- settings --
 
 $script:StateDir = if ($env:HEAVY_LANE_HOME) { $env:HEAVY_LANE_HOME } else { Join-Path $env:LOCALAPPDATA 'heavy-lane' }
 $script:PollMs = if ($env:HEAVY_LANE_POLL_MS) { [int]$env:HEAVY_LANE_POLL_MS } else { 5000 }
-$script:SampleMs = 2000           # how often the job's memory is measured
+$script:SampleMs = 1000           # how often the job's memory is measured
+$script:TreeRefreshMs = 5000      # how often new worker processes are looked for (every 2 s in the first 30 s)
+$script:TrustedGapS = 5           # a run whose memory checks were further apart than this does not count as "trusted"
 $script:DefaultNeedGB = 3.0       # what an unknown job is assumed to need
-$script:Margin = 1.2              # ask for learned peak + 20%
+$script:Margin = 1.2              # once trusted, ask for learned peak + 20%
+$script:NewJobMargin = 2.0        # before that, ask for up to double the peak (but not more than an unknown job)
+$script:TrustedRuns = 3           # good runs needed before the lane trusts its own measurements
+$script:MinLearnedGB = 1.5        # a learned job never asks for less than this
 $script:ReserveGB = 0.5           # always leave this much for Windows itself
 $script:RatchetFactor = 1.25      # each memory crash raises the requirement by 25%
 $script:HeapStartMB = 2048        # default Node.js heap cap
@@ -89,6 +94,32 @@ $script:HeapSignatures = @('heap out of memory', 'Reached heap limit', 'Allocati
 $script:MemoryExitCodes = @(-1073741801, 3221225495, -1073741523, 3221225773)
 
 # ------------------------------------------------------------------ basics --
+
+# When the output goes to a pipe or a file (Git Bash, "> file", another program),
+# Windows PowerShell 5.1 encodes Write-Host text in the old console code page, and
+# characters such as the check marks build tools print turn into "?". So in that
+# case every line is written as UTF-8 straight to standard output instead.
+$script:Utf8Out = $null
+try {
+    if ([Console]::IsOutputRedirected) {
+        $script:Utf8Out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding($false)))
+        $script:Utf8Out.AutoFlush = $true
+    }
+} catch { $script:Utf8Out = $null }
+
+function Write-Host {
+    param([Parameter(Position = 0, ValueFromPipeline = $true)][object]$Object = '', [ConsoleColor]$ForegroundColor, [switch]$NoNewline)
+    process {
+        if ($script:Utf8Out) {
+            if ($NoNewline) { $script:Utf8Out.Write([string]$Object) } else { $script:Utf8Out.WriteLine([string]$Object) }
+        } else {
+            $a = @{ Object = $Object }
+            if ($PSBoundParameters.ContainsKey('ForegroundColor')) { $a['ForegroundColor'] = $ForegroundColor }
+            if ($NoNewline) { $a['NoNewline'] = $true }
+            Microsoft.PowerShell.Utility\Write-Host @a
+        }
+    }
+}
 
 function Write-Lane([string]$Text, [string]$Color = 'Cyan') {
     Write-Host "[heavy-lane] $Text" -ForegroundColor $Color
@@ -321,16 +352,53 @@ function Save-Ledger([hashtable]$Ledger) {
     Move-Item -LiteralPath $tmp -Destination $path -Force
 }
 
+# How much commit headroom a job asks for. Until it has had a few good runs that
+# were measured closely, the lane stays cautious: up to double the measured peak
+# (but not more than an unknown job), and never less than MinLearnedGB.
 function Get-JobNeedGB([hashtable]$Ledger, [string]$JobName) {
     if ($Ledger.ContainsKey($JobName) -and $Ledger[$JobName]['peakGB']) {
-        return [math]::Max(0.5, [double]$Ledger[$JobName]['peakGB'] * $script:Margin)
+        $e = $Ledger[$JobName]
+        $peak = [double]$e['peakGB']
+        $trusted = if ($e.ContainsKey('okRuns')) { [int]$e['okRuns'] } else { 0 }
+        if ($trusted -ge $script:TrustedRuns) { $need = $peak * $script:Margin }
+        else { $need = [math]::Max($peak * $script:Margin, [math]::Min($peak * $script:NewJobMargin, $script:DefaultNeedGB)) }
+        return [math]::Max($script:MinLearnedGB, $need)
     }
     return $script:DefaultNeedGB
 }
 
+# A short lock so two lane runs finishing at the same moment cannot overwrite
+# each other's ledger update. The lock file deletes itself when released, even
+# if the process is killed. Returns $null if the lock could not be had in time.
+function Enter-LedgerLock([int]$TimeoutMs = 10000) {
+    $path = Join-Path $script:StateDir 'ledger.lock'
+    $until = (Get-Date).AddMilliseconds($TimeoutMs)
+    while ($true) {
+        try {
+            return New-Object System.IO.FileStream($path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, 1, [System.IO.FileOptions]::DeleteOnClose)
+        } catch {
+            # Left over from a power cut (nobody holds it): remove it once it is old.
+            try {
+                $f = Get-Item -LiteralPath $path -ErrorAction Stop
+                if ($f.LastWriteTime -lt (Get-Date).AddSeconds(-30)) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+            } catch { }
+            if ((Get-Date) -ge $until) { return $null }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+}
+
 # Learn from a run. A good run may lower the learned peak slowly (never below
-# 75% of before); a crashed run can only raise it.
-function Update-Ledger([string]$JobName, [double]$PeakBytes, [string]$Result, [int]$Attempts, [double]$Seconds, [int]$HeapMB) {
+# 75% of before); a crashed run can only raise it. A good run counts towards
+# "trusted" only if its memory was checked at least every TrustedGapS seconds.
+function Update-Ledger([string]$JobName, [double]$PeakBytes, [string]$Result, [int]$Attempts, [double]$Seconds, [int]$HeapMB, [double]$GapS = 0) {
+    $lock = Enter-LedgerLock
+    if ($null -eq $lock) { Write-Lane 'The ledger is busy; saving this run anyway.' 'DarkGray' }
+    try { Update-LedgerUnlocked $JobName $PeakBytes $Result $Attempts $Seconds $HeapMB $GapS }
+    finally { if ($lock) { $lock.Dispose() } }
+}
+
+function Update-LedgerUnlocked([string]$JobName, [double]$PeakBytes, [string]$Result, [int]$Attempts, [double]$Seconds, [int]$HeapMB, [double]$GapS) {
     $ledger = Get-Ledger
     $e = if ($ledger.ContainsKey($JobName)) { $ledger[$JobName] } else { @{ runs = 0 } }
     $peak = [math]::Round($PeakBytes / 1GB, 2)
@@ -339,6 +407,10 @@ function Update-Ledger([string]$JobName, [double]$PeakBytes, [string]$Result, [i
     else { $new = [math]::Max($peak, $old) }
     if ($new -gt 0) { $e['peakGB'] = $new }
     $e['runs'] = [int]$e['runs'] + 1
+    $ok = if ($e.ContainsKey('okRuns')) { [int]$e['okRuns'] } else { 0 }
+    if ($Result -eq 'ok' -and $GapS -le $script:TrustedGapS) { $ok++ }
+    $e['okRuns'] = $ok
+    if ($GapS -gt 0) { $e['lastCheckGapS'] = [math]::Round($GapS, 1) }
     $e['lastResult'] = $Result
     $e['lastAttempts'] = $Attempts
     $e['lastSeconds'] = [int]$Seconds
@@ -470,6 +542,7 @@ function Invoke-LedgerView {
             'Peak (GB)'  = $e['peakGB']
             'Needs (GB)' = [math]::Round((Get-JobNeedGB $ledger $k), 1)
             Runs         = $e['runs']
+            Trusted      = $(if ($e.ContainsKey('okRuns')) { $e['okRuns'] } else { 0 })
             'Last result' = $e['lastResult']
             Tries        = $e['lastAttempts']
             'Last run'   = $e['lastRun']
@@ -556,50 +629,95 @@ function Read-NewOutput($Reader, [hashtable]$St, [bool]$Final) {
 }
 # Start the job, show its output live, and measure its whole process tree.
 function Invoke-Job([string]$CommandLine, [string]$LogFile, [string]$NodeOptions, $Ticket) {
-    [System.IO.File]::WriteAllText($LogFile, '')
+    # The command runs exactly as typed at a cmd prompt ("cmd /d /s /c <command>").
+    # Its output and errors are copied by .NET into two log files (no cmd-level
+    # redirection, so brackets, "&" and quotes in the command are left alone).
+    $errFile = $LogFile -replace '\.log$', '.err.log'
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $env:ComSpec
     if (-not $psi.FileName) { $psi.FileName = 'cmd.exe' }
-    $psi.Arguments = '/d /s /c "(' + $CommandLine + ') > "' + $LogFile + '" 2>&1"'
+    $psi.Arguments = '/d /s /c "' + $CommandLine + '"'
     $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
     $psi.WorkingDirectory = (Get-Location).ProviderPath
     if ($null -ne $NodeOptions) { $psi.EnvironmentVariables['NODE_OPTIONS'] = $NodeOptions }
     $psi.EnvironmentVariables['HEAVY_LANE_JOB'] = $Ticket.Name   # lets a nested "heavy-lane run" pass straight through
 
+    $share = [System.IO.FileShare]'ReadWrite, Delete'
+    # Buffer size 1 = write through at once, so the live view is not held back.
+    $outW = New-Object System.IO.FileStream($LogFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, $share, 1)
+    $errW = New-Object System.IO.FileStream($errFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, $share, 1)
     $p = [System.Diagnostics.Process]::Start($psi)
     $null = $p.Handle   # keep the handle so the exit code stays readable
     try { $p.PriorityClass = 'BelowNormal' } catch { }
+    $copyOut = $p.StandardOutput.BaseStream.CopyToAsync($outW, 4096)
+    $copyErr = $p.StandardError.BaseStream.CopyToAsync($errW, 4096)
     $Ticket.JobPid = $p.Id
     $Ticket.JobStart = Get-StartTicks $p.Id
     try { Save-Ticket $Ticket } catch { }
 
-    $fs = [System.IO.File]::Open($LogFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
-    $reader = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
-    $st = @{ Pending = ''; Sig = $null }
+    $outR = New-Object System.IO.StreamReader((New-Object System.IO.FileStream($LogFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)), [System.Text.Encoding]::UTF8)
+    $errR = New-Object System.IO.StreamReader((New-Object System.IO.FileStream($errFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)), [System.Text.Encoding]::UTF8)
+    $stOut = @{ Pending = ''; Sig = $null }
+    $stErr = @{ Pending = ''; Sig = $null }
+
+    # Memory: every second, add up the private memory of the job's processes
+    # (cheap). Look for new worker processes every 2 s at first, then every 5 s
+    # (a full process list is slow on a busy PC).
+    $procs = @{ ([int]$p.Id) = $p }
     $peak = [double]0
+    $maxGap = [double]0
+    $began = Get-Date
     $lastSample = [datetime]::MinValue
+    $lastTree = [datetime]::MinValue
     try {
         while (-not $p.HasExited) {
-            if (((Get-Date) - $lastSample).TotalMilliseconds -ge $script:SampleMs) {
-                $lastSample = Get-Date
+            $now = Get-Date
+            $treeEvery = if (($now - $began).TotalSeconds -lt 30) { 2000 } else { $script:TreeRefreshMs }
+            if (($now - $lastTree).TotalMilliseconds -ge $treeEvery) {
+                $lastTree = $now
                 try {
-                    $b = Get-TreePrivateBytes @(Get-ProcTable) $p.Id
-                    if ($b -gt $peak) { $peak = $b }
+                    foreach ($id in (Get-Descendants @(Get-ProcTable) @([int]$p.Id))) {
+                        if (-not $procs.ContainsKey($id)) { try { $procs[$id] = [System.Diagnostics.Process]::GetProcessById($id) } catch { } }
+                    }
                 } catch { }
             }
-            Read-NewOutput $reader $st $false
+            $now = Get-Date
+            if (($now - $lastSample).TotalMilliseconds -ge $script:SampleMs) {
+                if ($lastSample -ne [datetime]::MinValue) {
+                    $gap = ($now - $lastSample).TotalSeconds
+                    if ($gap -gt $maxGap) { $maxGap = $gap }
+                }
+                $lastSample = $now
+                $sum = [double]0
+                foreach ($k in @($procs.Keys)) {
+                    $q = $procs[$k]
+                    try {
+                        $q.Refresh()
+                        if ($q.HasExited) { $procs.Remove($k); continue }
+                        $sum += [double]$q.PrivateMemorySize64
+                    } catch { $procs.Remove($k) }
+                }
+                if ($sum -gt $peak) { $peak = $sum }
+            }
+            Read-NewOutput $outR $stOut $false
+            Read-NewOutput $errR $stErr $false
             Start-Sleep -Milliseconds 250
         }
         $p.WaitForExit()
-        Read-NewOutput $reader $st $true
+        # Let the copies finish (a leftover background process may keep them open).
+        try { [void]$copyOut.Wait(5000) } catch { }
+        try { [void]$copyErr.Wait(5000) } catch { }
+        Read-NewOutput $outR $stOut $true
+        Read-NewOutput $errR $stErr $true
     } finally {
-        $reader.Dispose()
-        $fs.Dispose()
+        foreach ($d in @($outR, $errR, $outW, $errW)) { try { $d.Dispose() } catch { } }
     }
-    $signature = $st.Sig
+    $signature = if ($stOut.Sig) { $stOut.Sig } else { $stErr.Sig }
     $code = $p.ExitCode
     if (-not $signature -and ($script:MemoryExitCodes -contains $code)) { $signature = 'Windows out-of-memory exit code' }
-    [pscustomobject]@{ ExitCode = $code; PeakBytes = $peak; Signature = $signature }
+    [pscustomobject]@{ ExitCode = $code; PeakBytes = $peak; Signature = $signature; GapS = $maxGap }
 }
 
 function Invoke-Run {
@@ -621,8 +739,16 @@ function Invoke-Run {
     # it already holds the lane, so run straight away instead of waiting for itself.
     if ($env:HEAVY_LANE_JOB) {
         Write-Lane ("Already inside the lane (job '{0}'), running '{1}' directly." -f $env:HEAVY_LANE_JOB, $jobName) 'DarkGray'
-        & $env:ComSpec /d /s /c ('"' + $commandLine + '"') | Out-Host
-        return [int]$LASTEXITCODE
+        # Started directly (not through a PowerShell pipe) so its output keeps its characters.
+        $npsi = New-Object System.Diagnostics.ProcessStartInfo
+        $npsi.FileName = $env:ComSpec
+        $npsi.Arguments = '/d /s /c "' + $commandLine + '"'
+        $npsi.UseShellExecute = $false
+        $npsi.WorkingDirectory = (Get-Location).ProviderPath
+        $np = [System.Diagnostics.Process]::Start($npsi)
+        $null = $np.Handle
+        $np.WaitForExit()
+        return [int]$np.ExitCode
     }
 
     Initialize-State
@@ -669,8 +795,11 @@ function Invoke-Run {
             $lastExit = $r.ExitCode
             $seconds = ((Get-Date) - $started).TotalSeconds
             if ($r.ExitCode -eq 0) {
-                Update-Ledger $jobName $r.PeakBytes 'ok' $attempt $seconds $(if ($nodeOptions) { $heapMB } else { 0 })
+                Update-Ledger $jobName $r.PeakBytes 'ok' $attempt $seconds $(if ($nodeOptions) { $heapMB } else { 0 }) $r.GapS
                 Write-Lane ("Done. Peak memory {0}. Learned for next time." -f (Format-GB $r.PeakBytes)) 'Green'
+                if ($r.GapS -gt $script:TrustedGapS) {
+                    Write-Lane ("The PC was so busy that memory could only be checked every {0:N0} s, so a short peak may have been missed. The lane stays cautious with this job." -f $r.GapS) 'DarkGray'
+                }
                 return 0
             }
             if ($r.Signature -and $attempt -le $MaxRetries) {
@@ -695,9 +824,9 @@ function Invoke-Run {
     } finally {
         Remove-Item -LiteralPath $ticket.File -Force -ErrorAction SilentlyContinue
         try { $me.PriorityClass = $oldPriority } catch { }
-        # Keep the 30 newest logs.
+        # Keep the newest logs (30 runs: output and errors).
         Get-ChildItem -LiteralPath (Join-Path $script:StateDir 'logs') -Filter '*.log' -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -Skip 30 |
+            Sort-Object LastWriteTime -Descending | Select-Object -Skip 60 |
             Remove-Item -Force -ErrorAction SilentlyContinue
     }
 }
@@ -735,7 +864,12 @@ function Invoke-Selftest {
         if ($Wait) { $proc.WaitForExit() }
         return $proc
     }
-    $readOut = { param([string]$f) if (Test-Path $f) { (Get-Content -Raw $f) + ((Get-Content -Raw ($f + '.err') -ErrorAction SilentlyContinue)) } else { '' } }
+    $readOut = {
+        param([string]$f)
+        $t = ''
+        foreach ($x in @($f, ($f + '.err'))) { if (Test-Path $x) { $t += [System.IO.File]::ReadAllText($x, [System.Text.Encoding]::UTF8) } }
+        return $t
+    }
     Write-Host ''
     Write-Host "Heavy Lane $script:Version - selftest (uses a temporary folder, never the real lane)" -ForegroundColor Cyan
     try {
@@ -765,17 +899,32 @@ function Invoke-Selftest {
         foreach ($l in $realLines) { if (Test-MemorySignature $l) { $okSig = $false } }
         & $check 'tells memory crashes apart from real errors' $okSig
 
-        # 4. Ledger maths: unknown = 3 GB; learned = peak x 1.2; crashes never lower it.
+        # 4. Ledger maths: unknown 3 GB; cautious until 3 closely measured good runs; then peak + 20%; floor 1.5 GB.
         $l0 = Get-Ledger
         $okL = ((Get-JobNeedGB $l0 'never-seen') -eq $script:DefaultNeedGB)
-        Update-Ledger 'maths' (2GB) 'ok' 1 10 0
-        $okL = $okL -and ([math]::Abs((Get-JobNeedGB (Get-Ledger) 'maths') - 2.4) -lt 0.01)
-        Update-Ledger 'maths' (1GB) 'memory crash' 1 10 0
+        Update-Ledger 'maths' (2GB) 'ok' 1 10 0 1
+        $okL = $okL -and ([math]::Abs((Get-JobNeedGB (Get-Ledger) 'maths') - 3.0) -lt 0.01)
+        Update-Ledger 'maths' (1GB) 'memory crash' 1 10 0 1
         $okL = $okL -and ([double](Get-Ledger)['maths']['peakGB'] -eq 2)
-        Update-Ledger 'maths' (1GB) 'ok' 1 10 0
-        $okL = $okL -and ([double](Get-Ledger)['maths']['peakGB'] -eq 1.5)
-        & $check 'ledger: unknown job 3 GB, learned peak + 20%, crashes never lower it' $okL
+        Update-Ledger 'maths' (1GB) 'ok' 1 10 0 9
+        $e = (Get-Ledger)['maths']
+        $okL = $okL -and ([double]$e['peakGB'] -eq 1.5) -and ([int]$e['okRuns'] -eq 1)
+        Update-Ledger 'maths' (1.5GB) 'ok' 1 10 0 1
+        Update-Ledger 'maths' (1.5GB) 'ok' 1 10 0 1
+        $okL = $okL -and ([math]::Abs((Get-JobNeedGB (Get-Ledger) 'maths') - 1.8) -lt 0.01)
+        $okL = $okL -and ((Get-JobNeedGB @{ tiny = @{ peakGB = 0.2; okRuns = 5 } } 'tiny') -eq $script:MinLearnedGB)
+        & $check 'ledger: unknown 3 GB, cautious until 3 well-measured runs, then peak + 20%, crashes never lower it' $okL
 
+        # 4b. The ledger lock keeps two updates apart and cleans up after itself.
+        $l1 = Enter-LedgerLock 1000
+        $l2 = Enter-LedgerLock 300
+        $okLock = ($null -ne $l1) -and ($null -eq $l2)
+        if ($l1) { $l1.Dispose() }
+        $l3 = Enter-LedgerLock 1000
+        $okLock = $okLock -and ($null -ne $l3)
+        if ($l3) { $l3.Dispose() }
+        $okLock = $okLock -and -not (Test-Path (Join-Path $tmp 'ledger.lock'))
+        & $check 'locks the ledger while saving' $okLock
         # 5. A ticket whose owner has died is cleared.
         $dead = Start-Process -FilePath $env:ComSpec -ArgumentList '/c exit' -PassThru -WindowStyle Hidden
         $deadStart = Get-StartTicks $dead.Id
@@ -860,7 +1009,36 @@ function Invoke-Selftest {
         $out = & $readOut $o
         & $check 'a lane run inside a laned job runs straight away' ($p.ExitCode -eq 3 -and $out -match '5555') ("exit $($p.ExitCode)")
 
-        # 15. The queue is empty afterwards.
+        # 15. Brackets and "&" in a command are left alone.
+        $o = Join-Path $tmp 'parens.txt'
+        $p = & $lane ("run -Name selftest-parens $common -Cmd ""echo (a) & echo b)""") $o
+        $out = & $readOut $o
+        & $check 'runs a command with unbalanced brackets as typed' ($p.ExitCode -eq 0 -and $out -match '\(a\)' -and $out -match '(?m)^b\)') ("exit $($p.ExitCode)")
+
+        # 16. Output piped to a file keeps its characters, even on an old-style console code page.
+        $sample = [string][char]0x00B7 + [char]0x2713 + [char]0x00E9
+        [System.IO.File]::WriteAllText((Join-Path $tmp 'chars.txt'), "chars:$sample`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $o = Join-Path $tmp 'utf8.txt'
+        $cp0 = 0
+        try { $cp0 = [Console]::OutputEncoding.CodePage } catch { }
+        $upsi = New-Object System.Diagnostics.ProcessStartInfo
+        $upsi.FileName = $env:ComSpec
+        $upsi.Arguments = '/d /s /c "chcp 437 >nul & "' + $ps + '" -NoProfile -ExecutionPolicy Bypass -File "' + $self + '" run -Name selftest-utf8 ' + $common + ' -Cmd "type chars.txt" > "' + $o + '" 2>&1"'
+        $upsi.UseShellExecute = $false
+        $upsi.WorkingDirectory = $tmp
+        $up = [System.Diagnostics.Process]::Start($upsi)
+        $up.WaitForExit()
+        if ($cp0 -gt 0) {
+            $rpsi = New-Object System.Diagnostics.ProcessStartInfo
+            $rpsi.FileName = $env:ComSpec
+            $rpsi.Arguments = "/d /c chcp $cp0 >nul"
+            $rpsi.UseShellExecute = $false
+            $rp = [System.Diagnostics.Process]::Start($rpsi); $rp.WaitForExit()
+        }
+        $out = & $readOut $o
+        & $check 'keeps special characters (like the check marks build tools print) when output goes to a file' ($out.Contains("chars:$sample"))
+
+        # 17. The queue is empty afterwards.
         & $check 'leaves no tickets behind' ((Get-Queue).Count -eq 0)
     } finally {
         $script:StateDir = $state0

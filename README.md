@@ -61,8 +61,10 @@ Heavy Lane watches commit headroom (the promise Windows can still make), not fre
 2. **Gate on commit headroom.** A job starts only when Windows can still promise
    what the job needs plus 0.5 GB to spare.
 3. **Ledger.** While a job runs, Heavy Lane measures the memory of the job *and
-   every process it starts* every 2 seconds, and remembers the peak. Next time it
-   waits for that peak plus 20%. A job it has never seen is assumed to need 3 GB.
+   every process it starts* every second, and remembers the peak. A job it has never
+   seen is assumed to need 3 GB. For its first few runs it stays careful (up to double
+   the peak it measured, and at least 1.5 GB), because a busy PC can hide short peaks.
+   After 3 good, closely measured runs it trusts the number and waits for the peak plus 20%.
 4. **Ratchet retries.** If the job dies of memory (it recognises messages like
    "subprocess crashed", "failed to receive message", "JavaScript heap out of
    memory", "ENOMEM", "paging file is too small"), it waits for more room and tries
@@ -87,7 +89,7 @@ Heavy Lane watches commit headroom (the promise Windows can still make), not fre
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\heavy-lane\heavy-lane.ps1 selftest
    ```
-   You should see `All 16 checks passed`.
+   You should see `All 19 checks passed`.
 
 `-ExecutionPolicy Bypass` only applies to that one command; it does not change
 your PC's settings. You can also use `heavy-lane.cmd`, which does the same thing
@@ -182,7 +184,7 @@ heavy-lane.cmd ledger
 ### Where it keeps its files
 
 Everything lives in `%LOCALAPPDATA%\heavy-lane\`: the queue tickets, the ledger
-(`ledger.json`) and the last 30 job logs. Delete the folder to start fresh.
+(`ledger.json`) and the logs of the last 30 runs (output in `.log`, errors in `.err.log`). Delete the folder to start fresh.
 
 ## Limits (being honest)
 
