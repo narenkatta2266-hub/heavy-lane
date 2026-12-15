@@ -1,0 +1,10 @@
+{
+  "name": "Kinora",
+  "short_name": "Kinora",
+  "description": "Digital nursing chart, family care updates and unified patient record.",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#0F5C5C",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

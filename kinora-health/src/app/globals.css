@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+/* Kinora design tokens. Status is never shown by colour alone: every state also has an icon and a word. */
+@theme {
+  --color-teal-950: #082f2f;
+  --color-teal-900: #0b4545;
+  --color-teal-800: #0f5c5c; /* primary */
+  --color-teal-700: #13706f;
+  --color-teal-600: #1b8a88;
+  --color-teal-100: #d6ecea;
+  --color-teal-50: #eef7f6;
+  --color-amber-600: #d97a2b;
+  --color-amber-500: #f2994a; /* warm accent */
+  --color-amber-100: #fdebd9;
+  --color-ivory: #faf7f2;
+  --color-ink: #1c2526;
+  --color-muted: #5b6b6c;
+  --color-line: #e4ded4;
+  --color-ok: #2e9e6a;
+  --color-ok-bg: #e3f4ec;
+  --color-due: #b7791f;
+  --color-due-bg: #fdf3dc;
+  --color-bad: #c53b3b;
+  --color-bad-bg: #fbe6e6;
+  --font-sans: var(--font-inter), var(--font-noto-gu), var(--font-noto-dev), var(--font-noto-ar), system-ui, sans-serif;
+  --radius-card: 1rem;
+}
+
+html {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Large, comfortable targets for gloved hands and older users */
+button,
+[role="button"],
+input,
+select,
+textarea {
+  min-height: 44px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-amber-500);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.card {
+  background: white;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 2px rgb(16 40 40 / 0.04);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+  transition: background 0.15s, transform 0.05s;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn-primary {
+  background: var(--color-teal-800);
+  color: white;
+}
+.btn-primary:hover {
+  background: var(--color-teal-900);
+}
+.btn-accent {
+  background: var(--color-amber-500);
+  color: var(--color-ink);
+}
+.btn-accent:hover {
+  background: var(--color-amber-600);
+}
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
+}
+.btn-ghost:hover {
+  background: var(--color-teal-50);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  background: white;
+}
+.field:focus {
+  border-color: var(--color-teal-700);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(15 92 92 / 0.15);
+}
+.label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  margin-bottom: 0.25rem;
+}
+
+.pulse-line {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: draw 2.4s ease-out forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media print {
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}

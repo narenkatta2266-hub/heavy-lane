@@ -1,0 +1,28 @@
+# Local pilot stack: app + PostgreSQL. `docker compose up --build`, then
+# `docker compose exec app npm run seed` to load the demo hospital.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: kinora
+      POSTGRES_PASSWORD: kinora
+      POSTGRES_DB: kinora
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kinora"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgresql://kinora:kinora@db:5432/kinora?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string-0123456789}
+      DATA_KEY: ${DATA_KEY:-change-me-to-another-long-random-string-0123}
+      DEMO_MODE: ${DEMO_MODE:-true}
+    volumes: [files:/app/storage]
+volumes:
+  dbdata:
+  files:

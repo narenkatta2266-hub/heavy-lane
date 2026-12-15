@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinora phone demo</title>
+<meta name="claude:search" content="A working phone demo of Kinora, a hospital care app. Switch between nurse, family, doctor, patient and hospital views: the nurse taps to give a medicine, the family sees the update in Gujarati, Hindi, Arabic or English with read-aloud, the doctor releases results with a message, and the hospital sees live pilot numbers and an activity log. Teal mobile app layout with a bottom tab bar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f6,#071717);--card:light-dark(#ffffff,#0f2626);--ink:light-dark(#1c2526,#e8f1f0);--muted:light-dark(#5b6b6c,#9fb3b2);--line:light-dark(#e2e8e7,#1f3d3c);--teal:#0f5c5c;--teal2:light-dark(#0f5c5c,#5fc4bd);--amber:#f2994a;--ok:light-dark(#21825a,#5fd39e);--okbg:light-dark(#e3f4ec,#123a2a);--due:light-dark(#9a6412,#f0c060);--duebg:light-dark(#fdf3dc,#3a2e12);--bad:light-dark(#c53b3b,#ff8a8a);--badbg:light-dark(#fbe6e6,#3d1717)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans Gujarati","Noto Sans Devanagari","Noto Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.app{max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:96px}
+.top{background:var(--teal);color:#fff;padding:14px 16px 18px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px}
+.brand small{margin-left:auto;font-weight:600;font-size:12px;opacity:.85}
+.who{margin-top:12px}
+.who h1{font-size:24px;line-height:1.15;margin:0}
+.who p{margin:4px 0 0;color:#cfe7e4;font-size:14px}
+.allergy{display:inline-block;margin-top:10px;background:#fbe6e6;color:#a32626;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700}
+main{padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+.card h2{font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card h2 .r{margin-left:auto;font-size:13px;font-weight:600;color:var(--muted)}
+.dose{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 10px;padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px}
+.dose .t{font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
+.dose .d b{display:block}
+.dose .d span{font-size:13px;color:var(--muted)}
+.dose .act{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.st{font-size:13px;font-weight:700}
+.given{background:var(--okbg);border-color:transparent}.given .st{color:var(--ok)}
+.due{background:var(--duebg);border-color:transparent}.due .st{color:var(--due)}
+.late,.missed{background:var(--badbg);border-color:transparent}.late .st,.missed .st{color:var(--bad)}
+.held{opacity:.8}
+.btn{border:0;border-radius:12px;padding:10px 16px;min-height:44px;font-weight:700;background:var(--teal);color:#fff}
+.btn.alt{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.acc{background:var(--amber);color:#1c2526}
+.btn.full{width:100%}
+.reasons{grid-column:1/-1;display:grid;gap:6px}
+.reasons button{text-align:left}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.vt{background:var(--bg);border-radius:12px;padding:8px;text-align:center}
+.vt small{display:block;color:var(--muted);font-size:12px}
+.vt b{font-size:19px}
+label{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+input,select,textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px;min-height:44px;font-size:16px}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1c2526;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:20}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.feed li:first-child{border-top:0}
+.feed .ic{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;font-size:15px}
+.feed p{margin:0;font-size:17px;line-height:1.4}
+.feed time{font-size:13px;color:var(--muted)}
+.langs{display:flex;gap:6px;flex-wrap:wrap}
+.langs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;min-height:40px;font-weight:600}
+.langs button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.day{font-size:12px;font-weight:800;color:var(--amber);margin:12px 0 0}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;max-width:520px}
+nav.tabs button{background:none;border:0;padding:10px 2px 12px;font-size:12px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:60px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-current=page]{color:var(--teal2)}
+.kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi div{background:var(--bg);border-radius:12px;padding:12px}
+.kpi small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.kpi b{font-size:26px;color:var(--teal2)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:8px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;font-size:12px}
+.bars i{display:block;width:100%;background:var(--teal2);border-radius:6px 6px 0 0}
+.log{font-size:13px;list-style:none;padding:0;margin:0}
+.log li{padding:8px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
+.log code{font-size:11px;color:var(--muted);grid-column:2}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.due{background:var(--duebg);color:var(--due)}
+.switch{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.switch input{width:24px;height:24px;min-height:0;flex:none;accent-color:#0f5c5c}
+.switch span{font-size:15px}.switch small{display:block;color:var(--muted)}
+.qr{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,#0f5c5c,#082f2f);color:#fff;border-radius:16px;padding:16px}
+.qr .code{background:#fff;padding:6px;border-radius:8px;width:112px;height:112px;flex:none}
+.qr .num{font-family:ui-monospace,monospace;font-size:18px;letter-spacing:.12em;margin-top:6px}
+svg.trend{width:100%;height:90px;display:block}
+.note{font-size:13px;color:var(--muted)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#fff"/><path d="M6 22h7l3-7 5 14 4-10 2 3h7" fill="none" stroke="#f2994a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Kinora <small id="roleLabel">Nurse view</small>
+    </div>
+    <div class="who" id="who"></div>
+  </header>
+  <main id="view"><p>Loading…</p></main>
+  <p class="note" style="padding:0 16px 16px">Demo running in your browser. Patient, hospital and staff names are fictional. Changes stay on this phone. <button class="btn alt" id="reset" type="button">Reset demo</button></p>
+</div>
+<nav class="tabs" aria-label="Views"><div id="tabs"></div></nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='kinora-phone-demo-v1';
+const MIN=60000,HOUR=60*MIN;
+const pad=n=>String(n).padStart(2,'0');
+const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+async function sha(text){
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  catch{let h=0;for(const c of text)h=(h*31+c.charCodeAt(0))|0;return (h>>>0).toString(16).padStart(8,'0')}
+}
+
+/* ---------- translations (family + patient) ---------- */
+const T={
+ en:{name:'English',latest:'Latest updates',today:'Today',earlier:'Earlier',ward:'Medical ICU · Bed ICU-3 · Day 4',doctor:'Doctor in charge: Dr. Anil Mehta',read:'Read aloud',stop:'Stop',results:'Results shared by the doctor',noResults:'No results shared yet. Results appear after the doctor reviews them.',viewed:'Who opened this record',privacy:'Only family members the patient approved can see this page. Every visit is recorded.',
+  dose:'Medicine given: {drug}. (Nurse {nurse})',doseNo:'Scheduled medicine given. (Nurse {nurse})',vitals:'Nurse {nurse} checked blood pressure, pulse, oxygen and temperature.',sample:'{sample} sample collected for {test}. Results come after the doctor reviews them.',result:'Result ready: {test}. {doctor} says: “{msg}”',resultNo:'Result ready: {test}. Reviewed by {doctor}.',round:'{doctor} visited. Message for family: “{msg}”',note:'Update from {author}: “{msg}”',admitted:'Admitted to Medical ICU, bed ICU-3.',
+  Blood:'Blood',Urine:'Urine',Stool:'Stool',Culture:'Culture',normal:'within normal range',outside:'outside normal range, the doctor will explain'},
+ gu:{name:'ગુજરાતી',latest:'તાજી અપડેટ્સ',today:'આજે',earlier:'અગાઉ',ward:'મેડિકલ ICU · બેડ ICU-3 · દિવસ 4',doctor:'જવાબદાર ડૉક્ટર: Dr. Anil Mehta',read:'મોટેથી વાંચો',stop:'બંધ કરો',results:'ડૉક્ટરે શેર કરેલા રિપોર્ટ',noResults:'હજુ કોઈ રિપોર્ટ શેર થયો નથી. ડૉક્ટર જોયા પછી રિપોર્ટ અહીં દેખાશે.',viewed:'આ રેકોર્ડ કોણે ખોલ્યો',privacy:'દર્દીએ મંજૂરી આપેલા પરિવારજનો જ આ પાનું જોઈ શકે છે. દરેક મુલાકાત નોંધાય છે.',
+  dose:'દવા આપી: {drug}. (નર્સ {nurse})',doseNo:'નિયત દવા આપી. (નર્સ {nurse})',vitals:'નર્સ {nurse} એ બ્લડ પ્રેશર, નાડી, ઓક્સિજન અને તાપમાન તપાસ્યા.',sample:'{test} માટે {sample} નો નમૂનો લીધો. ડૉક્ટર જોયા પછી પરિણામ આવશે.',result:'રિપોર્ટ તૈયાર: {test}. {doctor} કહે છે: “{msg}”',resultNo:'રિપોર્ટ તૈયાર: {test}. {doctor} એ જોયો.',round:'{doctor} આવ્યા. પરિવાર માટે સંદેશ: “{msg}”',note:'{author} તરફથી અપડેટ: “{msg}”',admitted:'મેડિકલ ICU, બેડ ICU-3 માં દાખલ કર્યા.',
+  Blood:'લોહી',Urine:'પેશાબ',Stool:'મળ',Culture:'કલ્ચર',normal:'સામાન્ય મર્યાદામાં',outside:'સામાન્ય મર્યાદાની બહાર, ડૉક્ટર સમજાવશે'},
+ hi:{name:'हिन्दी',latest:'ताज़ा अपडेट',today:'आज',earlier:'पहले',ward:'मेडिकल ICU · बेड ICU-3 · दिन 4',doctor:'ज़िम्मेदार डॉक्टर: Dr. Anil Mehta',read:'सुनें',stop:'रोकें',results:'डॉक्टर द्वारा साझा की गई रिपोर्ट',noResults:'अभी कोई रिपोर्ट साझा नहीं हुई. डॉक्टर के देखने के बाद रिपोर्ट यहाँ दिखेगी.',viewed:'यह रिकॉर्ड किसने खोला',privacy:'केवल मरीज़ द्वारा अनुमति दिए गए परिवारजन यह पेज देख सकते हैं. हर बार देखना दर्ज होता है.',
+  dose:'दवा दी गई: {drug}. (नर्स {nurse})',doseNo:'तय दवा दी गई. (नर्स {nurse})',vitals:'नर्स {nurse} ने ब्लड प्रेशर, नब्ज़, ऑक्सीजन और तापमान जाँचा.',sample:'{test} के लिए {sample} का सैंपल लिया गया. डॉक्टर के देखने के बाद नतीजा आएगा.',result:'रिपोर्ट तैयार: {test}. {doctor} कहते हैं: “{msg}”',resultNo:'रिपोर्ट तैयार: {test}. {doctor} ने देखी.',round:'{doctor} आए. परिवार के लिए संदेश: “{msg}”',note:'{author} की ओर से अपडेट: “{msg}”',admitted:'मेडिकल ICU, बेड ICU-3 में भर्ती किया गया.',
+  Blood:'ख़ून',Urine:'पेशाब',Stool:'मल',Culture:'कल्चर',normal:'सामान्य सीमा में',outside:'सामान्य सीमा से बाहर, डॉक्टर समझाएँगे'},
+ ar:{name:'العربية',latest:'آخر التحديثات',today:'اليوم',earlier:'سابقًا',ward:'العناية المركزة · سرير ICU-3 · اليوم 4',doctor:'الطبيب المسؤول: Dr. Anil Mehta',read:'استمع',stop:'إيقاف',results:'نتائج شاركها الطبيب',noResults:'لم تتم مشاركة نتائج بعد. تظهر النتائج بعد مراجعة الطبيب.',viewed:'من فتح هذا السجل',privacy:'لا يرى هذه الصفحة إلا أفراد العائلة الذين وافق عليهم المريض. يتم تسجيل كل زيارة.',
+  dose:'تم إعطاء الدواء: {drug}. (الممرضة {nurse})',doseNo:'تم إعطاء الدواء المقرر. (الممرضة {nurse})',vitals:'فحصت الممرضة {nurse} ضغط الدم والنبض والأكسجين والحرارة.',sample:'تم أخذ عينة {sample} لفحص {test}. تظهر النتائج بعد مراجعة الطبيب.',result:'النتيجة جاهزة: {test}. يقول {doctor}: “{msg}”',resultNo:'النتيجة جاهزة: {test}. راجعها {doctor}.',round:'زار {doctor} المريض. رسالة للعائلة: “{msg}”',note:'تحديث من {author}: “{msg}”',admitted:'تم الإدخال إلى العناية المركزة، سرير ICU-3.',
+  Blood:'الدم',Urine:'البول',Stool:'البراز',Culture:'مزرعة',normal:'ضمن المعدل الطبيعي',outside:'خارج المعدل الطبيعي، سيشرح الطبيب'}
+};
+const SPEECH={en:'en-IN',gu:'gu-IN',hi:'hi-IN',ar:'ar-SA'};
+const fill=(s,p)=>s.replace(/\{(\w+)\}/g,(_,k)=>p[k]??'');
+
+/* ---------- demo data ---------- */
+function fresh(){
+  const now=new Date();
+  const at=(offMin)=>new Date(Math.round((now.getTime()+offMin*MIN)/(5*MIN))*5*MIN).getTime();
+  const meds=[
+    ['Inj. Meropenem','1 g · IV over 30 min','Renal dose.',-360,'given'],
+    ['Inj. Pantoprazole','40 mg · IV','',-300,'given'],
+    ['Tab. Metoprolol','25 mg · Oral','Hold if systolic BP < 100 or pulse < 60.',-290,'given'],
+    ['Nebulisation Budesonide','1 respule · Inhaled','',-180,'none'],
+    ['Inj. Enoxaparin','40 mg · Subcutaneous','DVT prophylaxis.',-120,'given'],
+    ['Inj. Human Insulin','as per sugar chart · SC','Sliding scale.',-40,'none'],
+    ['Inj. Meropenem','1 g · IV over 30 min','Renal dose.',-5,'none'],
+    ['Tab. Paracetamol','650 mg · Oral','If temperature above 100°F.',15,'none'],
+    ['Nebulisation Budesonide','1 respule · Inhaled','',120,'none'],
+    ['Inj. Human Insulin','as per sugar chart · SC','Sliding scale.',240,'none'],
+  ].map(([drug,dose,ins,off,st],i)=>({id:'d'+i,drug,dose,ins,at:at(off),status:st==='given'?'GIVEN':null,by:st==='given'?(off<-200?'Rahul':'Priya'):null,actedAt:st==='given'?at(off)+6*MIN:null,reason:null}));
+  const feed=[
+    {k:'admitted',p:{},at:now.getTime()-3*24*HOUR},
+    {k:'round',p:{doctor:'Dr. Anil Mehta',msg:'The germ has been identified and our medicine works on it. Oxygen need is less.'},at:now.getTime()-26*HOUR},
+    {k:'note',p:{author:'Meena',msg:'He sat up and had some soup this evening.'},at:now.getTime()-20*HOUR},
+    ...meds.filter(m=>m.status==='GIVEN').map(m=>({k:'dose',p:{drug:m.drug,nurse:m.by},at:m.actedAt})),
+    {k:'vitals',p:{nurse:'Priya'},at:now.getTime()-2*HOUR},
+  ];
+  return {
+    v:1, lang:'gu', role:'nurse', showNames:true, calls:[7,5,3,1], callsToday:0,
+    meds, feed,
+    vitals:{sys:122,dia:77,hr:82,spo2:96,temp:98.9,rr:18},
+    samples:[
+      {id:'s1',type:'Culture',test:'Blood culture',status:'released',result:'Klebsiella found; sensitive to meropenem.',msg:''},
+      {id:'s2',type:'Blood',test:'CBC, CRP, kidney panel',status:'resulted',result:'WBC 11.4, CRP 42, creatinine 1.4 (improving).',msg:''},
+      {id:'s3',type:'Urine',test:'Urine culture',status:'ordered'},
+      {id:'s4',type:'Stool',test:'Stool routine',status:'ordered'},
+    ],
+    labs:{creat:[[ '2023',1.3],['2024',2.4],['2024',1.6],['2025',1.5],['Day 1',1.9],['Day 2',1.8],['Day 3',1.6],['Day 4',1.4]],wbc:[['Day 1',18.2],['Day 2',16.1],['Day 3',13.4],['Day 4',11.4]],crp:[['Day 1',168],['Day 2',131],['Day 3',77],['Day 4',42]]},
+    consents:[{who:'Family: Nikhil Patel, Sunita Patel',why:'Care updates',live:true},{who:'Star Health Insurance',why:'Insurance claim',live:true}],
+    log:[], prev:'0'.repeat(16)
+  };
+}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch{S=null}
+if(!S||S.v!==1)S=fresh();
+
+async function audit(who,action){
+  const at=Date.now();
+  const hash=(await sha(S.prev+who+action+at)).slice(0,16);
+  S.log.unshift({who,action,at,hash,prev:S.prev});S.prev=hash;S.log=S.log.slice(0,40);save();
+}
+
+/* ---------- state of a dose ---------- */
+function state(m,now=Date.now()){
+  if(m.status==='GIVEN')return 'given';
+  if(m.status==='HELD')return 'held';
+  const d=(now-m.at)/MIN;
+  if(d<-30)return 'upcoming';if(d<=30)return 'due';if(d<=60)return 'late';return 'missed';
+}
+const LABEL={given:'✓ Given',held:'‖ Held',upcoming:'○ Upcoming',due:'◷ Due now',late:'! Late',missed:'! Missed'};
+
+/* ---------- views ---------- */
+const PATIENT='<h1>Ramanlal Patel</h1><p>78 y · Male · Medical ICU · Bed ICU-3 · Day 4</p><span class="allergy">! Allergy: Penicillin (rash)</span>';
+const ROLES=[
+ ['nurse','Nurse','<path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'],
+ ['family','Family','<circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-4 4-6 6-6s5 2 6 6M14 20c.5-3 2-4.5 3.5-4.5S21 17 22 20" fill="none" stroke="currentColor" stroke-width="2"/>'],
+ ['doctor','Doctor','<path d="M6 3v6a4 4 0 0 0 8 0V3M10 13v3a4 4 0 0 0 8 0v-2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/>'],
+ ['patient','Patient','<rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 10h4M14 14h4" stroke="currentColor" stroke-width="2"/>'],
+ ['hospital','Hospital','<path d="M4 20V8l8-4 8 4v12M9 20v-5h6v5M12 8v4M10 10h4" fill="none" stroke="currentColor" stroke-width="2"/>'],
+];
+
+function renderTabs(){
+  $('#tabs').innerHTML=ROLES.map(([k,l,ic])=>`<button type="button" data-role="${k}" ${S.role===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${l}</button>`).join('');
+}
+
+function nurse(){
+  const now=Date.now();
+  const doses=S.meds.slice().sort((a,b)=>a.at-b.at).map(m=>{
+    const st=state(m,now);
+    const t=new Date(m.at);
+    const open=['due','late','missed'].includes(st);
+    return `<div class="dose ${st}" id="${m.id}">
+      <div class="t">${hm(t)}</div>
+      <div class="d"><b>${esc(m.drug)}</b><span>${esc(m.dose)}${m.ins?' · '+esc(m.ins):''}</span></div>
+      <div class="act"><span class="st">${LABEL[st]}${m.by?` · ${esc(m.by)} ${hm(new Date(m.actedAt))}`:''}${m.reason?` · ${esc(m.reason)}`:''}</span>
+      ${open?`<span style="margin-left:auto" class="row"><button class="btn" data-give="${m.id}" type="button">✓ Given</button><button class="btn alt" data-more="${m.id}" type="button">Not given</button></span>`:''}</div>
+      <div class="reasons hide" data-reasons="${m.id}">${['BP or pulse below the limit','Patient fasting','Medicine not available','Patient refused'].map(r=>`<button class="btn alt" type="button" data-hold="${m.id}" data-reason="${esc(r)}">‖ ${esc(r)}</button>`).join('')}</div>
+    </div>`}).join('');
+  const v=S.vitals;
+  const due=S.meds.filter(m=>['due','late','missed'].includes(state(m))).length;
+  return `
+  <div class="card"><h2>Medicines today <span class="r">${due} need action</span></h2>${doses}
+    <p class="note">Late and missed doses are shown to staff only. Families never see them.</p></div>
+  <div class="card"><h2>Vitals</h2>
+    <div class="grid">${[['BP',`${v.sys}/${v.dia}`],['Pulse',v.hr],['SpO₂',v.spo2+'%'],['Temp',v.temp+'°F'],['Resp.',v.rr],['Sugar','159']].map(([l,x])=>`<div class="vt"><small>${l}</small><b>${esc(x)}</b></div>`).join('')}</div>
+    <form id="vform" class="form" style="margin-top:12px">
+      <label>BP systolic<input name="sys" inputmode="numeric" placeholder="120"></label>
+      <label>BP diastolic<input name="dia" inputmode="numeric" placeholder="80"></label>
+      <label>Pulse<input name="hr" inputmode="numeric" placeholder="80"></label>
+      <label>SpO₂ %<input name="spo2" inputmode="numeric" placeholder="97"></label>
+      <button class="btn full" style="grid-column:1/-1">Save vitals</button>
+    </form></div>
+  <div class="card"><h2>Samples</h2>${S.samples.map(s=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><b style="width:70px">${esc(s.type)}</b><span style="flex:1">${esc(s.test)}</span>${s.status==='ordered'?`<button class="btn acc" type="button" data-collect="${s.id}">Collected</button>`:`<span class="pill ${s.status==='inlab'?'due':'ok'}">${s.status==='inlab'?'In lab':'Resulted'}</span>`}</div>`).join('')}</div>
+  <div class="card"><h2>Note</h2>
+    <form id="nform"><label>Clinical note (staff only)<textarea name="text" rows="2" placeholder="Observations, care given"></textarea></label>
+    <label style="margin-top:8px">Message for family (they will see this)<input name="fam" placeholder="He ate breakfast and walked to the window."></label>
+    <button class="btn full" style="margin-top:10px">Save note</button></form></div>
+  <div class="card"><h2>Family called the ward desk</h2><p class="note">Tap each time a relative phones. The hospital uses this to measure the drop in calls.</p><button class="btn alt full" id="call" type="button">📞 Family called (${S.callsToday} today)</button></div>`;
+}
+
+function family(){
+  const L=T[S.lang];
+  const items=S.feed.slice().sort((a,b)=>b.at-a.at);
+  const start=new Date();start.setHours(0,0,0,0);
+  const line=f=>{
+    const p={...f.p};
+    if(p.sample)p.sample=L[p.sample]||p.sample;
+    let key=f.k;
+    if(key==='dose'&&!S.showNames)key='doseNo';
+    if(key==='result'&&!p.msg)key='resultNo';
+    return fill(L[key],p);
+  };
+  const ICON={dose:['#21825a','💊'],vitals:['#c53b3b','♥'],sample:['#7a5cc0','🧪'],result:['#0f5c5c','📄'],round:['#0f5c5c','🩺'],note:['#f2994a','💬'],admitted:['#5b6b6c','🏥']};
+  const li=f=>`<li><span class="ic" style="background:${ICON[f.k][0]}" aria-hidden="true">${ICON[f.k][1]}</span><div><p>${esc(line(f))}</p><time>${new Date(f.at).toLocaleTimeString(SPEECH[S.lang],{hour:'numeric',minute:'2-digit'})}</time></div></li>`;
+  const today=items.filter(f=>f.at>=start.getTime()),old=items.filter(f=>f.at<start.getTime());
+  const released=S.samples.filter(s=>s.status==='released');
+  return `
+  <div class="card"><div class="langs" role="group" aria-label="Language">${Object.entries(T).map(([k,v])=>`<button type="button" data-lang="${k}" aria-pressed="${S.lang===k}">${v.name}</button>`).join('')}</div></div>
+  <div class="card" dir="${S.lang==='ar'?'rtl':'ltr'}" lang="${S.lang}">
+    <p style="margin:0;color:var(--muted)">${esc(L.ward)}<br>${esc(L.doctor)}</p>
+    <button class="btn acc full" id="speak" type="button" style="margin-top:12px">🔊 ${esc(L.read)}</button>
+  </div>
+  <div class="card" dir="${S.lang==='ar'?'rtl':'ltr'}" lang="${S.lang}"><h2>${esc(L.latest)}</h2>
+    <p class="day">${esc(L.today)}</p><ul class="feed">${today.map(li).join('')}</ul>
+    ${old.length?`<p class="day">${esc(L.earlier)}</p><ul class="feed">${old.map(li).join('')}</ul>`:''}</div>
+  <div class="card" dir="${S.lang==='ar'?'rtl':'ltr'}" lang="${S.lang}"><h2>${esc(L.results)}</h2>
+    ${released.length?released.map(s=>`<p style="margin:8px 0"><b>📄 ${esc(s.test)}</b><br><span class="note">${esc(s.msg||'')}</span></p>`).join(''):`<p class="note">${esc(L.noResults)}</p>`}</div>
+  <div class="card" dir="${S.lang==='ar'?'rtl':'ltr'}" lang="${S.lang}"><h2>👁 ${esc(L.viewed)}</h2>
+    <ul class="log">${S.log.filter(l=>/viewed/.test(l.action)).slice(0,5).map(l=>`<li><b>${esc(l.who)}</b><span>${new Date(l.at).toLocaleString(SPEECH[S.lang],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span></li>`).join('')||'<li><span class="note">Priya Parmar (nurse)</span></li>'}</ul>
+    <p class="note">🔒 ${esc(L.privacy)}</p></div>`;
+}
+
+function trend(series,lo,hi,unit){
+  const W=320,H=90,P=8;
+  const vs=series.map(x=>x[1]);const mn=Math.min(...vs,lo),mx=Math.max(...vs,hi);
+  const x=i=>P+i*(W-2*P)/(series.length-1),y=v=>H-P-(v-mn)/(mx-mn||1)*(H-2*P);
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Trend, latest ${vs[vs.length-1]} ${unit}"><rect x="${P}" y="${y(hi)}" width="${W-2*P}" height="${Math.max(0,y(lo)-y(hi))}" fill="var(--okbg)"/><polyline fill="none" stroke="var(--teal2)" stroke-width="2.5" points="${series.map((s,i)=>`${x(i)},${y(s[1])}`).join(' ')}"/>${series.map((s,i)=>`<circle cx="${x(i)}" cy="${y(s[1])}" r="3.5" fill="${s[1]>hi||s[1]<lo?'var(--bad)':'var(--teal2)'}"/>`).join('')}</svg><div class="row note" style="justify-content:space-between"><span>${esc(series[0][0])}</span><span>${esc(series[series.length-1][0])}</span></div>`;
+}
+
+function doctor(){
+  const waiting=S.samples.filter(s=>s.status==='resulted');
+  const lab=(n,k,lo,hi,u)=>{const s=S.labs[k],last=s[s.length-1][1];return `<div class="card"><h2>${n} <span class="r" style="color:${last>hi?'var(--bad)':'var(--ok)'}">${last} ${u}</span></h2>${trend(s,lo,hi,u)}</div>`};
+  return `
+  <div class="card"><h2>Needs your review</h2>${waiting.length?waiting.map(s=>`<form data-release="${s.id}"><p style="margin:0 0 6px"><b>${esc(s.test)}</b><br><span class="note">${esc(s.result)}</span></p><input name="msg" placeholder="Plain-words message for the family"><button class="btn full" style="margin-top:8px">Release to family</button></form>`).join('<hr style="border:0;border-top:1px solid var(--line)">'):'<p class="note">Nothing waiting. Collect a sample in the nurse view, then come back.</p>'}</div>
+  <div class="card"><h2>Problems</h2><p style="margin:0">Pneumonia with sepsis · Type 2 diabetes (2009) · Hypertension (2011) · Kidney disease stage 3 (2021)</p></div>
+  ${lab('Creatinine, 2023 to today','creat',0.7,1.3,'mg/dL')}
+  ${lab('White blood cells','wbc',4,11,'10³/µL')}
+  ${lab('CRP (inflammation)','crp',0,5,'mg/L')}
+  <div class="card"><h2>New order</h2><form id="oform" class="form">
+    <label style="grid-column:1/-1">Drug<input name="drug" placeholder="Try: Inj. Penicillin"></label>
+    <label>Dose<input name="dose" placeholder="1 g"></label><label>Time<input name="time" type="time"></label>
+    <button class="btn full" style="grid-column:1/-1">Add order</button></form></div>
+  <div class="card"><h2>Round note</h2><form id="rform"><label>Message for family<input name="msg" placeholder="No fever for a day. Good progress."></label><button class="btn full" style="margin-top:8px">Save and share</button></form></div>`;
+}
+
+function patient(){
+  return `
+  <div class="qr"><div class="code" id="qrbox" aria-label="QR code for card KN-7Q4M-2HXA"></div><div><b>Ramanlal Patel</b><div class="num">KN-7Q4M-2HXA</div><div class="note" style="color:#cfe7e4">Show this card at any Kinora hospital.</div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Who can see my record</h2>${S.consents.map((c,i)=>`<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1"><b>${esc(c.who)}</b><br><span class="note">${esc(c.why)} · ${c.live?'active':'removed'}</span></span>${c.live?`<button class="btn alt" type="button" data-revoke="${i}">Remove</button>`:''}</div>`).join('')}
+    <form id="cform" class="row" style="margin-top:10px"><input name="who" placeholder="Doctor, hospital or relative" style="flex:1"><button class="btn">Give access</button></form></div>
+  <div class="card"><h2>Who opened my record</h2><ul class="log">${S.log.slice(0,8).map(l=>`<li><b>${esc(l.who)}</b><span>${esc(l.action)} · ${new Date(l.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span></li>`).join('')||'<li class="note">Nothing yet.</li>'}</ul></div>
+  <div class="card"><h2>My data rights</h2><div class="row"><button class="btn alt" type="button" data-right="a copy of my record">Get a copy</button><button class="btn alt" type="button" data-right="a correction">Ask to correct</button><button class="btn alt" type="button" data-right="deletion">Ask to delete</button></div></div>`;
+}
+
+function hospital(){
+  const given=S.meds.filter(m=>m.status==='GIVEN');
+  const onTime=given.filter(m=>Math.abs(m.actedAt-m.at)<=30*MIN).length;
+  const missed=S.meds.filter(m=>state(m)==='missed').length;
+  const days=[...S.calls,S.callsToday];
+  const mx=Math.max(...days,1);
+  return `
+  <div class="kpi">
+    <div><small>Doses on time</small><b>${given.length?Math.round(onTime/given.length*100):0}%</b></div>
+    <div><small>Missed (staff only)</small><b style="color:${missed?'var(--bad)':'var(--ok)'}">${missed}</b></div>
+    <div><small>Family updates</small><b>${S.feed.length}</b></div>
+    <div><small>Activity log</small><b style="font-size:16px">${S.log.length} entries<br><span class="pill ok">chain linked</span></b></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Family calls to the ward desk</h2>
+    <div class="bars" role="img" aria-label="Family calls per day">${days.map((d,i)=>`<div><b>${d}</b><i style="height:${d/mx*85+3}%"></i><span>Day ${i+1}</span></div>`).join('')}</div>
+    <p class="note">Calls fell from 7 to 1 a day once updates started. Target: down 40%.</p></div>
+  <div class="card"><h2>What families can see</h2>
+    <label class="switch"><input type="checkbox" id="names" ${S.showNames?'checked':''}><span>Include medicine names<small>Off: families see "Scheduled medicine given".</small></span></label>
+    <div class="switch"><input type="checkbox" checked disabled><span>Results need a doctor's release<small>Always on.</small></span></div>
+    <div class="switch"><input type="checkbox" disabled><span>Late or missed doses<small>Never shown to families.</small></span></div></div>
+  <div class="card"><h2>Activity log</h2><ul class="log">${S.log.slice(0,12).map(l=>`<li><b>${new Date(l.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</b><span>${esc(l.who)}: ${esc(l.action)}</span><code>#${l.hash} ← ${l.prev}</code></li>`).join('')||'<li class="note">Use the other views; every action is logged here.</li>'}</ul></div>`;
+}
+
+const VIEWS={nurse,family,doctor,patient,hospital};
+const NAMES={nurse:'Nurse view · Priya',family:'Family view · Nikhil',doctor:'Doctor view · Dr. Mehta',patient:'Patient view',hospital:'Hospital admin'};
+
+function render(){
+  renderTabs();
+  $('#roleLabel').textContent=NAMES[S.role];
+  $('#who').innerHTML=PATIENT;
+  $('#view').innerHTML=VIEWS[S.role]();
+  if(S.role==='patient')drawQR();
+}
+
+function drawQR(){
+  const box=$('#qrbox');if(!box)return;
+  if(window.QRCode){box.innerHTML='';new window.QRCode(box,{text:'kinora:card:KN-7Q4M-2HXA',width:100,height:100,colorDark:'#0f5c5c'});}
+  else box.textContent='KN-7Q4M-2HXA';
+}
+
+function addFeed(k,p){S.feed.push({k,p,at:Date.now()})}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.role){S.role=d.role;save();render();scrollTo(0,0);if(d.role==='family')audit('Nikhil Patel (family)','viewed the care updates');return}
+  if(d.give){const m=S.meds.find(x=>x.id===d.give);m.status='GIVEN';m.by='Priya';m.actedAt=Date.now();addFeed('dose',{drug:m.drug,nurse:'Priya'});await audit('Priya Parmar (nurse)',`gave ${m.drug}`);render();toast('Saved. The family sees it now.');return}
+  if(d.more){document.querySelector(`[data-reasons="${d.more}"]`).classList.toggle('hide');return}
+  if(d.hold){const m=S.meds.find(x=>x.id===d.hold);m.status='HELD';m.by='Priya';m.actedAt=Date.now();m.reason=d.reason;await audit('Priya Parmar (nurse)',`held ${m.drug}: ${d.reason}`);render();toast('Held. Recorded for staff only.');return}
+  if(d.collect){const s=S.samples.find(x=>x.id===d.collect);s.status='resulted';s.result=s.type==='Urine'?'Pus cells 2–3, no bacteria seen.':'Normal. No parasites seen.';addFeed('sample',{sample:s.type,test:s.test});await audit('Priya Parmar (nurse)',`collected ${s.test}`);render();toast('Sample collected. The result goes to the doctor first.');return}
+  if(b.id==='call'){S.callsToday++;await audit('Priya Parmar (nurse)','logged a family call');render();return}
+  if(d.lang){S.lang=d.lang;save();render();return}
+  if(b.id==='speak'){
+    const s=window.speechSynthesis;if(!s){toast('Read-aloud is not available on this device.');return}
+    if(s.speaking){s.cancel();b.textContent='🔊 '+T[S.lang].read;return}
+    const txt=[...document.querySelectorAll('.feed p')].slice(0,5).map(p=>p.textContent).join('. ');
+    const u=new SpeechSynthesisUtterance(txt);u.lang=SPEECH[S.lang];u.rate=.92;const v=s.getVoices().find(v=>v.lang.startsWith(S.lang));if(v)u.voice=v;
+    u.onend=()=>{b.textContent='🔊 '+T[S.lang].read};s.cancel();s.speak(u);b.textContent='■ '+T[S.lang].stop;return}
+  if(d.revoke){S.consents[+d.revoke].live=false;await audit('Ramanlal Patel (patient)',`removed access for ${S.consents[+d.revoke].who}`);render();return}
+  if(d.right){await audit('Ramanlal Patel (patient)',`asked for ${d.right}`);render();toast('Request sent to the hospital.');return}
+  if(b.id==='reset'){S=fresh();save();render();toast('Demo reset.');return}
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id==='names'){S.showNames=e.target.checked;await audit('Kavita Shah (admin)',`medicine names for families ${S.showNames?'on':'off'}`);render();}
+});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.target,v=Object.fromEntries(new FormData(f));
+  if(f.id==='vform'){for(const k of ['sys','dia','hr','spo2'])if(v[k])S.vitals[k]=+v[k];addFeed('vitals',{nurse:'Priya'});await audit('Priya Parmar (nurse)','recorded vitals');render();toast('Vitals saved.');}
+  if(f.id==='nform'){if(!v.text&&!v.fam)return toast('Write the note first.');if(v.fam)addFeed('note',{author:'Priya',msg:v.fam});await audit('Priya Parmar (nurse)','wrote a note');render();toast(v.fam?'Saved and shared with family.':'Saved (staff only).');}
+  if(f.dataset.release){const s=S.samples.find(x=>x.id===f.dataset.release);s.status='released';s.msg=v.msg||'';addFeed('result',{test:s.test,doctor:'Dr. Mehta',msg:s.msg});await audit('Dr. Anil Mehta (doctor)',`released ${s.test}`);render();toast('Released. The family can see it.');}
+  if(f.id==='oform'){if(!v.drug)return toast('Enter a drug.');if(/penicil|amoxi|ampici/i.test(v.drug))return toast('Allergy alert: patient is allergic to penicillin.');const t=v.time?v.time.split(':'):null;const at=new Date();if(t)at.setHours(+t[0],+t[1],0,0);S.meds.push({id:'d'+Date.now(),drug:v.drug,dose:v.dose||'as ordered',ins:'',at:at.getTime(),status:null,by:null,actedAt:null,reason:null});await audit('Dr. Anil Mehta (doctor)',`ordered ${v.drug}`);render();toast('Ordered. It is now on the nurse\'s list.');}
+  if(f.id==='rform'){addFeed('round',{doctor:'Dr. Anil Mehta',msg:v.msg||'Reviewed the treatment.'});await audit('Dr. Anil Mehta (doctor)','did a round');render();toast('Shared with the family.');}
+  if(f.id==='cform'){if(!v.who)return;S.consents.push({who:v.who,why:'Treatment',live:true});await audit('Ramanlal Patel (patient)',`gave access to ${v.who}`);render();}
+});
+
+render();
+setInterval(()=>{if(S.role==='nurse'&&!document.querySelector('.reasons:not(.hide)')&&!document.activeElement?.closest('form'))render()},60000);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="document.getElementById('qrbox')&&(document.getElementById('qrbox').innerHTML='',new QRCode(document.getElementById('qrbox'),{text:'kinora:card:KN-7Q4M-2HXA',width:100,height:100,colorDark:'#0f5c5c'}))"></script>
+</body>
+</html>

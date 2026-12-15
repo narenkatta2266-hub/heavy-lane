@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kinora
+          POSTGRES_PASSWORD: kinora
+          POSTGRES_DB: kinora
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kinora" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://kinora:kinora@localhost:5432/kinora?schema=public
+      SESSION_SECRET: ci-only-secret-0123456789abcdef0123456789
+      DATA_KEY: ci-only-data-key-0123456789abcdef012345
+      DEMO_MODE: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: End-to-end walkthrough
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          npm start & npx wait-on -t 60000 http://localhost:3000/login
+          npm run e2e
