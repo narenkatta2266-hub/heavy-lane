@@ -1,0 +1,465 @@
+// Kinora data model.
+// Shaped after HL7 FHIR R4 resources (Patient, Encounter, MedicationRequest,
+// MedicationAdministration, Observation, ServiceRequest/Specimen, DocumentReference,
+// Consent, AuditEvent) so records map cleanly to national exchanges and the
+// International Patient Summary. Every clinical row belongs to one tenant (hospital).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  DOCTOR
+  NURSE
+  LAB
+  FRONT_DESK
+  GUARDIAN
+  PATIENT
+}
+
+enum EncounterKind {
+  INPATIENT
+  OUTPATIENT
+  EMERGENCY
+}
+
+enum EncounterStatus {
+  ACTIVE
+  DISCHARGED
+}
+
+enum OrderStatus {
+  ACTIVE
+  STOPPED
+  COMPLETED
+}
+
+enum AdminStatus {
+  GIVEN
+  HELD
+  REFUSED
+}
+
+enum ObsCategory {
+  VITAL
+  LAB
+  INTAKE_OUTPUT
+}
+
+enum ObsSource {
+  MANUAL
+  LAB_INTERFACE
+  UPLOAD
+  IMPORT
+  NATIONAL_EXCHANGE
+}
+
+enum SampleType {
+  BLOOD
+  URINE
+  STOOL
+  CULTURE
+  SPUTUM
+  SWAB
+  OTHER
+}
+
+enum SampleStatus {
+  ORDERED
+  COLLECTED
+  IN_LAB
+  RESULTED
+}
+
+enum NoteKind {
+  NURSING
+  ROUND
+  PROCEDURE
+  HANDOVER
+}
+
+enum DocKind {
+  LAB_REPORT
+  IMAGING
+  PRESCRIPTION
+  DISCHARGE_SUMMARY
+  INSURANCE
+  OTHER
+}
+
+enum DataRequestType {
+  EXPORT
+  CORRECT
+  ERASE
+}
+
+enum DataRequestStatus {
+  OPEN
+  DONE
+  REJECTED
+}
+
+model Tenant {
+  id           String   @id @default(cuid())
+  name         String
+  city         String?
+  regionCode   String   @default("global") // folder under src/regions
+  // Hospital-controlled settings for what families see (see src/lib/family-policy.ts)
+  familyPolicy Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  wards      Ward[]
+  users      User[]
+  patients   Patient[]
+  encounters Encounter[]
+  audit      AuditEvent[]
+  outbox     OutboundMessage[]
+}
+
+model Ward {
+  id       String @id @default(cuid())
+  tenantId String
+  name     String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  beds     Bed[]
+}
+
+model Bed {
+  id         String      @id @default(cuid())
+  wardId     String
+  label      String
+  ward       Ward        @relation(fields: [wardId], references: [id])
+  encounters Encounter[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  role         Role
+  login        String   @unique // staff code or phone number
+  passwordHash String?
+  phone        String?
+  locale       String   @default("en")
+  title        String?
+  active       Boolean  @default(true)
+  patientId    String?  @unique // set when role = PATIENT
+  createdAt    DateTime @default(now())
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id])
+  patient  Patient?        @relation("PatientLogin", fields: [patientId], references: [id])
+  guardianOf GuardianLink[]
+  otps     OtpCode[]
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Patient {
+  id          String    @id @default(cuid())
+  tenantId    String
+  // Short human-readable card number printed on the Kinora Card (e.g. KN-7Q4M-2HXA)
+  cardNumber  String    @unique
+  name        String
+  sex         String
+  birthDate   DateTime
+  phone       String?
+  bloodGroup  String?
+  // National identifier (ABHA, NHS number, ...): encrypted at rest, plus a keyed hash for lookup
+  idType      String?
+  idValueEnc  String?
+  idValueHash String?   @unique
+  createdAt   DateTime  @default(now())
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  login       User?          @relation("PatientLogin")
+  allergies   Allergy[]
+  conditions  Condition[]
+  encounters  Encounter[]
+  observations Observation[]
+  documents   Document[]
+  guardians   GuardianLink[]
+  consents    Consent[]
+  dataRequests DataRequest[]
+}
+
+model Allergy {
+  id        String  @id @default(cuid())
+  patientId String
+  substance String
+  reaction  String?
+  severity  String  @default("moderate")
+  patient   Patient @relation(fields: [patientId], references: [id])
+}
+
+model Condition {
+  id        String    @id @default(cuid())
+  patientId String
+  name      String
+  code      String? // ICD-10 / SNOMED
+  status    String    @default("active")
+  onset     DateTime?
+  patient   Patient   @relation(fields: [patientId], references: [id])
+}
+
+model GuardianLink {
+  id         String    @id @default(cuid())
+  patientId  String
+  userId     String
+  relation   String
+  // Which channel the family prefers for updates: app, whatsapp, sms, voice
+  channel    String    @default("whatsapp")
+  validUntil DateTime?
+  patient    Patient   @relation(fields: [patientId], references: [id])
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@unique([patientId, userId])
+}
+
+model Encounter {
+  id               String          @id @default(cuid())
+  tenantId         String
+  patientId        String
+  kind             EncounterKind
+  status           EncounterStatus @default(ACTIVE)
+  bedId            String?
+  attendingName    String?
+  reason           String
+  admittedAt       DateTime
+  dischargedAt     DateTime?
+  dischargeSummary String?
+  summaryFinalAt   DateTime?
+
+  tenant      Tenant                     @relation(fields: [tenantId], references: [id])
+  patient     Patient                    @relation(fields: [patientId], references: [id])
+  bed         Bed?                       @relation(fields: [bedId], references: [id])
+  medOrders   MedicationOrder[]
+  medAdmins   MedicationAdministration[]
+  observations Observation[]
+  samples     SampleOrder[]
+  notes       CareNote[]
+  familyFeed  FamilyUpdate[]
+  familyCalls FamilyCall[]
+  documents   Document[]
+}
+
+model MedicationOrder {
+  id           String      @id @default(cuid())
+  encounterId  String
+  drug         String
+  dose         String
+  route        String
+  // Clock times the dose is due each day, in the hospital's timezone, e.g. ["08:00","20:00"]
+  times        String[]
+  instructions String?
+  orderedBy    String
+  status       OrderStatus @default(ACTIVE)
+  startAt      DateTime
+  endAt        DateTime?
+  createdAt    DateTime    @default(now())
+
+  encounter Encounter                  @relation(fields: [encounterId], references: [id])
+  admins    MedicationAdministration[]
+}
+
+model MedicationAdministration {
+  id          String      @id @default(cuid())
+  orderId     String
+  encounterId String
+  scheduledAt DateTime
+  status      AdminStatus
+  actedAt     DateTime
+  nurseId     String
+  nurseName   String
+  reason      String?
+  // Client-generated id so an offline retry never records the same dose twice
+  clientId    String?     @unique
+
+  order     MedicationOrder @relation(fields: [orderId], references: [id])
+  encounter Encounter       @relation(fields: [encounterId], references: [id])
+
+  @@unique([orderId, scheduledAt])
+}
+
+model Observation {
+  id           String      @id @default(cuid())
+  patientId    String
+  encounterId  String?
+  category     ObsCategory
+  code         String // LOINC where known, else local code
+  display      String
+  valueNum     Float?
+  valueText    String?
+  unit         String?
+  refLow       Float?
+  refHigh      Float?
+  effectiveAt  DateTime
+  recordedBy   String
+  source       ObsSource   @default(MANUAL)
+  // Values read from uploads stay unverified until a clinician confirms them
+  verified     Boolean     @default(true)
+  releasedToFamily Boolean @default(false)
+  documentId   String?
+  createdAt    DateTime    @default(now())
+
+  patient   Patient    @relation(fields: [patientId], references: [id])
+  encounter Encounter? @relation(fields: [encounterId], references: [id])
+  document  Document?  @relation(fields: [documentId], references: [id])
+
+  @@index([patientId, code, effectiveAt])
+}
+
+model SampleOrder {
+  id            String       @id @default(cuid())
+  encounterId   String
+  type          SampleType
+  test          String
+  status        SampleStatus @default(ORDERED)
+  orderedAt     DateTime
+  orderedBy     String
+  collectedAt   DateTime?
+  collectedBy   String?
+  resultedAt    DateTime?
+  resultSummary String?
+  abnormal      Boolean      @default(false)
+  releasedAt    DateTime?
+  releasedBy    String?
+
+  encounter Encounter @relation(fields: [encounterId], references: [id])
+}
+
+model CareNote {
+  id          String   @id @default(cuid())
+  encounterId String
+  kind        NoteKind
+  text        String
+  authorName  String
+  authorRole  Role
+  // Notes are staff-only unless the author explicitly shares a plain-language version
+  familyText  String?
+  createdAt   DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id])
+}
+
+// The curated, hospital-approved feed that families see. Stored as a message key
+// plus parameters so each guardian reads it in their own language.
+model FamilyUpdate {
+  id          String   @id @default(cuid())
+  encounterId String
+  kind        String // dose, vitals, sample_collected, result_released, round, note, admitted, discharged
+  msgKey      String
+  params      Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  encounter Encounter @relation(fields: [encounterId], references: [id])
+
+  @@index([encounterId, createdAt])
+}
+
+// Nurses tap "Family called" so the hospital can measure the drop in calls.
+model FamilyCall {
+  id          String   @id @default(cuid())
+  encounterId String
+  loggedBy    String
+  at          DateTime @default(now())
+  encounter   Encounter @relation(fields: [encounterId], references: [id])
+}
+
+model Document {
+  id            String   @id @default(cuid())
+  patientId     String
+  encounterId   String?
+  kind          DocKind
+  title         String
+  fileName      String
+  mime          String
+  size          Int
+  storageKey    String
+  sha256        String
+  docDate       DateTime
+  uploadedBy    String
+  facility      String?
+  extractedText String?
+  createdAt     DateTime @default(now())
+
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  encounter    Encounter?    @relation(fields: [encounterId], references: [id])
+  observations Observation[]
+}
+
+model Consent {
+  id          String    @id @default(cuid())
+  patientId   String
+  granteeName String // e.g. "Dr. Mehta, Sunrise Clinic" or "All staff of this hospital"
+  granteeKind String // facility | doctor | guardian | research
+  purpose     String // treatment | care_updates | insurance_claim | research
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  grantedBy   String
+  patient     Patient   @relation(fields: [patientId], references: [id])
+}
+
+model DataRequest {
+  id        String            @id @default(cuid())
+  patientId String
+  type      DataRequestType
+  status    DataRequestStatus @default(OPEN)
+  note      String?
+  createdAt DateTime          @default(now())
+  closedAt  DateTime?
+  patient   Patient           @relation(fields: [patientId], references: [id])
+}
+
+// Append-only, hash-chained audit log. Each row stores the hash of the previous
+// row, so any edit or deletion breaks the chain and is detectable.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  seq        Int
+  at         DateTime @default(now())
+  actorId    String?
+  actorName  String
+  actorRole  String
+  action     String // view | create | update | release | login | export ...
+  entityType String
+  entityId   String?
+  patientId  String?
+  detail     Json     @default("{}")
+  prevHash   String
+  hash       String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, seq])
+  @@index([patientId, at])
+}
+
+// Messages that would go out over WhatsApp / SMS / voice. The pilot stores them
+// here (the "outbox") instead of calling a paid provider.
+model OutboundMessage {
+  id        String   @id @default(cuid())
+  tenantId  String
+  channel   String
+  to        String
+  locale    String
+  body      String
+  status    String   @default("queued")
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+}

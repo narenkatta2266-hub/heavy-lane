@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinora pilot review</title>
+<meta name="claude:search" content="A review page for Kinora, a hospital software pilot: screenshots of every screen (nurse bedside chart, family updates in Gujarati, Hindi and Arabic, doctor snapshot, patient card, admin dashboard), plus the market research, the red-team critique, the go-to-market plan and the pitch for investors, hospitals and government. Teal and white product showcase with a screen gallery.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1d1d);--soft:light-dark(#eef6f5,#112a2a);--ink:light-dark(#1c2526,#e8f1f0);--muted:light-dark(#566668,#9fb3b2);--line:light-dark(#dfe7e6,#21403f);--teal:#0f5c5c;--teal2:light-dark(#0f5c5c,#5fc4bd);--amber:#f2994a;--ok:light-dark(#21825a,#5fd39e);--bad:light-dark(#c53b3b,#ff8a8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:5px}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+a{color:var(--teal2)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header.top{background:var(--teal);color:#fff}
+.bar{display:flex;align-items:center;gap:16px;padding:14px 0;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px}
+nav.scroll{display:flex;gap:4px;white-space:nowrap;flex:1}
+nav.scroll a{color:#d6ecea;text-decoration:none;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:rgb(255 255 255/.12);color:#fff}
+@media(min-width:900px){header.top{position:sticky;top:0;z-index:5}}
+.hero{background:var(--teal);color:#fff;padding:40px 0 0}
+.hero .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px;align-items:end}
+.hero h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 16px;font-weight:800;letter-spacing:-.02em}
+.hero p{color:#d6ecea;font-size:18px;max-width:34em;margin:0 0 14px}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 36px}
+.chip{background:rgb(255 255 255/.12);border:1px solid rgb(255 255 255/.25);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+.chip b{color:var(--amber)}
+.stage{position:relative;padding-bottom:0}
+.stage .desk{display:block;width:100%;border-radius:14px 14px 0 0;box-shadow:0 -10px 40px rgb(0 0 0/.25)}
+.stage .phone{position:absolute;right:-8px;bottom:-30px;width:31%;border-radius:22px;border:6px solid #08302f;box-shadow:0 18px 40px rgb(0 0 0/.35)}
+@media(max-width:860px){.hero .grid{grid-template-columns:1fr}.stage .phone{width:34%;right:8px}}
+section{padding:64px 0;border-bottom:1px solid var(--line)}
+section.alt{background:var(--soft)}
+h2{font-size:clamp(28px,3.4vw,40px);line-height:1.1;margin:0 0 12px;letter-spacing:-.01em}
+.lead{color:var(--muted);font-size:18px;max-width:46em;margin:0 0 28px}
+h3{font-size:19px;margin:0 0 6px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px}
+.shot{background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.shot button{all:unset;cursor:zoom-in;display:block;background:var(--soft);height:230px;overflow:hidden}
+.shot button:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+.shot img{width:100%;display:block}
+.shot.tall img{width:62%;margin:0 auto}
+.shot .cap{padding:14px 16px 18px}
+.role{font-size:13px;font-weight:700;color:var(--amber)}
+.shot p{margin:4px 0 0;color:var(--muted);font-size:15px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px}
+.card ul{margin:8px 0 0;padding-left:20px}.card li{margin:6px 0}
+.done li::marker{content:"✓  ";color:var(--ok)}
+.todo li::marker{content:"○  ";color:var(--muted)}
+table{width:100%;border-collapse:collapse;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-top:1px solid var(--line);vertical-align:top;font-size:15px}
+thead th{background:var(--teal);color:#fff;border-top:0;font-size:14px}
+td:first-child{font-weight:700;color:var(--teal2);width:2.5em}
+.big{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.35;max-width:38em;margin:0 0 28px}
+.big b{color:var(--teal2)}
+.kpis{display:grid;gap:12px}
+.kpi{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:14px;align-items:center}
+.kpi .track{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.kpi .fill{height:100%;background:var(--teal2);border-radius:7px}
+.kpi b{font-size:15px;white-space:nowrap}
+@media(max-width:600px){.kpi{grid-template-columns:1fr auto}.kpi .track{grid-column:1/-1;order:3}}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0;counter-reset:s}
+.step{border-top:6px solid var(--teal2);padding:18px 20px 6px 0}
+.step:nth-child(2){border-color:var(--amber)}.step:nth-child(3){border-color:var(--muted)}
+.step .when{font-size:13px;font-weight:700;color:var(--muted)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px;margin-bottom:24px}
+.fig{border-left:5px solid var(--amber);padding:4px 0 4px 16px}
+.fig .n{font-size:34px;font-weight:800;line-height:1.1;color:var(--teal2)}
+.fig p{margin:6px 0 0;color:var(--muted);font-size:15px}
+.fig a{font-size:13px}
+pre{background:#0b1d1d;color:#d6ecea;padding:18px;border-radius:12px;font-size:14px;line-height:1.5}
+.copy{float:right;background:var(--amber);color:#1c2526;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;min-height:44px}
+.note{font-size:14px;color:var(--muted)}
+.cta{background:var(--amber);color:#1c2526;border-radius:16px;padding:22px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.cta strong{font-size:18px}
+dialog{border:0;padding:0;max-width:min(96vw,1400px);max-height:94vh;background:#0b1d1d;border-radius:12px}
+dialog::backdrop{background:rgb(0 0 0/.7)}
+dialog img{display:block;max-width:100%}
+dialog .x{position:sticky;top:0;float:right;margin:10px;background:var(--amber);border:0;border-radius:8px;font-weight:800;padding:8px 14px;cursor:pointer;min-height:44px}
+footer{padding:36px 0;color:var(--muted);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700;color:var(--muted)}.stack td:empty{display:none}td:first-child{width:auto}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <span class="logo"><svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#fff"/><path d="M6 22h7l3-7 5 14 4-10 2 3h7" fill="none" stroke="#f2994a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Kinora</span>
+    <nav class="scroll" aria-label="Sections">
+      <a href="#screens">Screens</a><a href="#built">What's built</a><a href="#critique">Critique</a><a href="#strategy">Strategy</a><a href="#pitch">Pitch</a><a href="#research">Research</a><a href="#run">Run it</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap grid">
+    <div>
+      <h1>A hospital stay the doctor, nurse and family can all see</h1>
+      <p>Kinora is a working pilot. Nurses chart each dose with one tap, families get hospital-approved updates in their own language, and doctors see years of history on one screen.</p>
+      <p>This page shows every screen of the pilot, plus the research, the critique and the plan behind it.</p>
+      <div class="status">
+        <span class="chip"><b>46/46</b> unit tests pass</span>
+        <span class="chip"><b>19/19</b> end-to-end steps pass</span>
+        <span class="chip">5 languages</span>
+        <span class="chip">Demo data is fictional</span>
+      </div>
+    </div>
+    <div class="stage">
+      <img class="desk" src="img/03-bedside-chart.jpg" alt="Nurse bedside chart with medicines due, given and missed, and vitals">
+      <img class="phone" src="img/07-family-gujarati.jpg" alt="Family view on a phone in Gujarati showing medicine given and a doctor's message">
+    </div>
+  </div>
+</div>
+
+<section id="screens">
+  <div class="wrap">
+    <h2>Every screen, by who uses it</h2>
+    <p class="lead">Screenshots from the running pilot, taken during the automated walkthrough. Select any screen to see it full size.</p>
+    <div class="gallery" id="gallery"></div>
+  </div>
+</section>
+
+<section id="built" class="alt">
+  <div class="wrap">
+    <h2>What works today, and what is still mocked</h2>
+    <p class="lead">The pilot runs on Next.js and PostgreSQL, uses no paid services, and is built on international health-record standards (FHIR R4 and the International Patient Summary).</p>
+    <div class="cols">
+      <div class="card"><h3>Working now</h3><ul class="done">
+        <li>One-tap dose charting: given, held or refused with a reason. Works offline and syncs later.</li>
+        <li>Vitals, intake and output, sample tracking (urine, stool, blood, cultures), voice notes, "family called" counter</li>
+        <li>Family updates in Gujarati, Hindi, Arabic (right-to-left), French and English, with read-aloud</li>
+        <li>The hospital chooses what families see. Late and missed doses are staff-only.</li>
+        <li>Doctor snapshot: lab trends across years, allergy alert on new orders, results released to families with a message, discharge summary drafted in one click</li>
+        <li>Patient card with QR code, consent controls, history of who opened the record, data-rights requests</li>
+        <li>Tamper-proof activity log with a built-in checker. National ID numbers stored encrypted.</li>
+        <li>Region Packs for India (ABDM), a global default, and an EU outline</li>
+      </ul></div>
+      <div class="card"><h3>Not real yet</h3><ul class="todo">
+        <li>Live ABDM connection. It runs in test mode until India's National Health Authority issues sandbox credentials.</li>
+        <li>WhatsApp and SMS delivery. Messages go to an outbox until a provider is connected.</li>
+        <li>Reading values from photos (OCR). Values are typed in and stay unverified.</li>
+        <li>Staff screens in languages other than English</li>
+        <li>Before real patients: an outside security test, clinical sign-off, and managed encryption keys</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="critique">
+  <div class="wrap">
+    <h2>Why this would fail, and what fixes each risk</h2>
+    <p class="big">Google Health and Microsoft HealthVault shut down because <b>patients had to type in their own data</b> and rarely came back. So Kinora starts inside the hospital's own work. The family view and the lifelong record come out of that work.</p>
+    <table class="stack"><thead><tr><th>#</th><th>Risk</th><th>Fix built into the plan</th></tr></thead><tbody id="risks"></tbody></table>
+  </div>
+</section>
+
+<section id="strategy" class="alt">
+  <div class="wrap">
+    <h2>Start with one ward in Ahmedabad and measure everything</h2>
+    <p class="lead">The first product is Kinora Ward: the nursing chart plus family updates. The hospital pays, the nurse uses it every shift, and the family sees the benefit. Success is judged on these pilot targets, which the admin dashboard tracks live.</p>
+    <div class="card kpis" id="kpis"></div>
+    <h3 style="margin-top:36px">Go-to-market</h3>
+    <div class="steps" id="steps"></div>
+  </div>
+</section>
+
+<section id="pitch">
+  <div class="wrap">
+    <h2>One product, three pitches</h2>
+    <p class="lead">Each audience buys for a different reason. The full versions are in the project's docs folder.</p>
+    <div class="cols" id="pitches"></div>
+  </div>
+</section>
+
+<section id="research" class="alt">
+  <div class="wrap">
+    <h2>The national ID exists. Using it at the bedside is the gap.</h2>
+    <p class="lead">Key figures, December 2026. Each one links to its source. Check the live ABDM dashboard before quoting national numbers.</p>
+    <div class="figs" id="figs"></div>
+    <p class="note">Funding is tight: Indian healthtech funding fell to about $447M in 2025, a five-year low, and investors now reward revenue and unit economics (<a href="https://letsdatascience.com/news/india-healthtech-funding-plunges-to-five-year-low-e00e71d2">LetsDataScience</a>, <a href="https://inc42.com/buzz/why-vcs-are-rethinking-their-healthtech-bets/">Inc42</a>). That is why the plan asks for a paid pilot early.</p>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <h2>Try the working app yourself</h2>
+    <p class="lead">This page shows screenshots. To click through the real app, run it on a computer with Node 22 and PostgreSQL, or with Docker. It takes about five minutes.</p>
+    <div class="cta"><strong>The code is not on GitHub yet.</strong><span>Creating the private repository "kinora-health" in your account needs your approval in the chat. Once it is pushed, you can download and run it from there.</span></div>
+    <h3 style="margin-top:28px">Commands</h3>
+    <pre id="cmd"><button class="copy" id="copy" type="button">Copy</button>git clone https://github.com/&lt;your-account&gt;/kinora-health
+cd kinora-health
+cp .env.example .env
+npm install
+npx prisma migrate deploy
+npm run seed
+npm run dev        # open http://localhost:3000</pre>
+    <h3 style="margin-top:28px">Demo sign-ins</h3>
+    <p class="note">Staff password: <code>kinora-demo</code>. Family and patient sign-in codes appear on screen in demo mode.</p>
+    <table class="stack"><thead><tr><th>Who</th><th>Sign in with</th><th>Try this</th></tr></thead><tbody id="logins"></tbody></table>
+  </div>
+</section>
+
+<footer><div class="wrap">Kinora pilot build · Demo hospitals, patients and phone numbers are fictional · Not a medical device</div></footer>
+
+<dialog id="zoom" aria-label="Screenshot"><button class="x" id="close" type="button">Close</button><img id="zimg" alt=""></dialog>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shots=[
+ ['02-ward-board','Nurse','Ward board','Every admitted patient at a glance: doses due, late or missed, samples to collect, time since the last vitals.'],
+ ['03-bedside-chart','Nurse','Bedside chart','Due-dose list built from the doctor\'s orders. One tap per dose, vitals form, intake and output, samples, notes, "family called" counter.'],
+ ['07-family-gujarati','Family','Updates in Gujarati','The grandson sees doses given, doctor visits and released results, with a read-aloud button.',1],
+ ['08-family-hindi','Family','Updates in Hindi','The daughter sees the same updates in Hindi, also sent to her by SMS.',1],
+ ['09-family-arabic-rtl','Family','Arabic, right to left','A second hospital on the global pack. This hospital has chosen to hide medicine names from families.',1],
+ ['05-doctor-list','Doctor','My patients','Patients under the doctor\'s care, plus results waiting for review and uploaded values waiting to be checked.'],
+ ['06-doctor-snapshot','Doctor','Patient snapshot','Problems, abnormal results, vitals trends, creatinine across three years, orders with an allergy alert, discharge summary drafted from the chart, full history.'],
+ ['10-patient-portal','Patient','My record and card','QR health card, allergies, medicines, lab results, consent controls, and a list of everyone who opened the record.',1],
+ ['11-records-upload','Front desk','Records and uploads','Find a patient by card, ABHA number, phone or name. Values read from an outside report stay unverified until a doctor confirms them.'],
+ ['12-admin-dashboard','Hospital admin','Pilot dashboard','On-time doses, missed doses (staff-only), family calls per patient per day, updates sent, audit check, ABDM link.'],
+ ['13-admin-family-policy','Hospital admin','What families see','The hospital switches each kind of family update on or off, and can change the region pack.'],
+ ['01-landing','Everyone','Public home page','What Kinora does for nurses, families and doctors.']
+];
+document.getElementById('gallery').innerHTML=shots.map(([f,role,t,d,tall])=>`<article class="shot${tall?' tall':''}"><button type="button" data-src="img/${f}.jpg" data-alt="${esc(t)}" aria-label="Open ${esc(t)} full size"><img src="img/${f}.jpg" alt="${esc(t)}" loading="lazy"></button><div class="cap"><div class="role">${esc(role)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div></article>`).join('');
+
+const risks=[
+ ['"Another health locker": patients never keep it up','Data comes from the hospital\'s own work. Patients never have to type anything in.'],
+ ['Nurses won\'t chart twice','Faster than paper: the dose list comes from the orders, one tap per dose, works offline. Aim for wards that still chart on paper.'],
+ ['Hospitals fear transparency','The hospital controls the family view. Late and missed doses are staff-only, results need a doctor\'s release, and the activity log is the hospital\'s defence in disputes.'],
+ ['Unclear buyer and ROI','The dashboard measures fewer family calls and on-time doses. A premium "Care Pass" becomes new revenue for the hospital.'],
+ ['"Global" means no focus','Designed for any country, sold in one city first. The EU pack stays an outline.'],
+ ['Government is the hardest first customer','Government comes third: after a funded public-hospital pilot, or through a system integrator, presented as a complement to ABDM.'],
+ ['Big vendors copy the feature','Partner with them instead of competing: Kinora runs alongside existing hospital software. The lead is ward speed, local languages and pilot results.'],
+ ['A data breach or safety incident','Encryption, a tamper-proof log, and a security test before go-live. Values read from uploads stay unverified until a doctor confirms them.'],
+ ['Families don\'t install apps','Updates also go by WhatsApp, SMS and voice, plus a printed QR card and one relative managing it for the family.'],
+ ['The "whole history" starts empty','Useful inside one hospital from day one. History fills in from ABDM, partner labs and reports scanned at the front desk.'],
+ ['No clinical team','Bring in a doctor and a senior nurse as advisors or co-founders before raising money.'],
+ ['Building before checking demand','Interviews and a signed letter of intent from one hospital, done alongside the build.']
+];
+document.getElementById('risks').innerHTML=risks.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+
+const kpis=[['Family calls to the nursing station per patient-day','−40%',40],['Doses charted on time','≥ 95%',95],['Nurse charting time per shift vs paper','−20%',20],['Discharge summary turnaround','−30%',30],['Audit log intact','100%',100]];
+document.getElementById('kpis').innerHTML=kpis.map(([l,v,p])=>`<div class="kpi"><span>${esc(l)}</span><div class="track" aria-hidden="true"><div class="fill" style="width:${p}%"></div></div><b>${esc(v)}</b></div>`).join('');
+
+const steps=[['Months 0–6','One design-partner hospital','A paid pilot in Ahmedabad on one ICU and one general ward, with a weekly review against the targets.'],['Months 6–18','5–10 private hospitals','Gujarat and Maharashtra. Partnerships with hospital-software vendors. ABDM certification.'],['Months 18+','Government and abroad','A public-hospital pilot, then state health missions. The Gulf next (Arabic already works), then the EU before its 2029 deadline.']];
+document.getElementById('steps').innerHTML=steps.map(([w,t,d])=>`<div class="step"><div class="when">${esc(w)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('');
+
+const pitches=[['Investors','A problem the founder lived through. The category failed when patients had to do the work; this wedge starts inside the hospital. Why now: ABDM requirements, the DPDP Act from 2027, EHDS in 2029. The ask is small, tied to 5 paying hospitals and a 40% drop in calls.'],['Hospitals','Fewer calls to the nursing desk, calmer families, a record of every dose for disputes and NABH audits, ABDM readiness, and new Care Pass revenue. Runs beside existing software; one ward goes live in two weeks.'],['Government','ABHA is widely registered but little used at the point of care. Kinora links every admission and shares records after each stay, adds voice and WhatsApp in local languages, keeps data in the state, and uses open standards with no lock-in.']];
+document.getElementById('pitches').innerHTML=pitches.map(([t,d])=>`<div class="card"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('');
+
+const figs=[['93–97 cr','ABHA health IDs created in India','https://www.pib.gov.in/PressReleasePage.aspx?PRID=2281466','PIB'],['~24%','of outpatient visits used ABHA in one hospital study','https://link.springer.com/article/10.1186/s12913-026-14314-7','BMC HSR 2026'],['13 May 2027','DPDP Act duties apply; penalties up to ₹250 cr','https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf','PIB'],['March 2029','EU cross-border patient summary exchange begins','https://health.ec.europa.eu/ehealth-digital-health-and-care/european-health-data-space-regulation-ehds_en','European Commission']];
+document.getElementById('figs').innerHTML=figs.map(([n,d,u,s])=>`<div class="fig"><div class="n">${esc(n)}</div><p>${esc(d)}</p><a href="${esc(u)}">${esc(s)}</a></div>`).join('');
+
+const logins=[['ICU nurse','NR001','Chart a dose, save vitals, log a family call'],['Doctor','DR001','Release a result with a message; try ordering penicillin'],['Hospital admin','ADM001','Dashboard, family-view settings, activity log'],['Front desk','FD001','Find KN-7Q4M-2HXA and upload a lab report'],['Grandson (Gujarati)','9876500001','Family updates with read-aloud'],['Daughter (Hindi)','9876500002','The same updates in Hindi'],['Patient','9876500000','Card, consents, who opened the record'],['Family (Arabic)','+971500000011','Right-to-left layout']];
+document.getElementById('logins').innerHTML=logins.map(r=>`<tr>${r.map((c,i)=>`<td>${i===1?`<code>${esc(c)}</code>`:esc(c)}</td>`).join('')}</tr>`).join('');
+
+const dlg=document.getElementById('zoom'),zimg=document.getElementById('zimg');
+document.getElementById('gallery').addEventListener('click',e=>{const b=e.target.closest('button[data-src]');if(!b)return;zimg.src=b.dataset.src;zimg.alt=b.dataset.alt;dlg.showModal()});
+document.getElementById('close').addEventListener('click',()=>dlg.close());
+dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+document.getElementById('copy').addEventListener('click',async e=>{const t=document.getElementById('cmd').textContent.replace(/^Copy/,'').trim();try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch{e.target.textContent='Select and copy'}});
+}
+</script>
+</body>
+</html>
